@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Algorithme TVNIM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: clinique, calme, lisible en consultation
+   IDEA: la feuille de parcours du patient qui se remplit à chaque clic, puis la fiche de décision
+   PICTURE: la carte d'étape (grands boutons), puis les calendriers d'instillation et de surveillance dessinés
+   COLOUR and TYPE: blanc, encre, rouge vessie pour l'accent ; bleu pour l'EAU ; IBM Plex Sans
+   LAYOUT: barre des fiches AFU, onglets Parcours / Schémas patient, carte + colonne parcours, empilé sous 860px */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121417);--ink:light-dark(#14171c,#eceef1);--muted:light-dark(#5b626e,#a3aab5);
+--line:light-dark(#e3e6ea,#2a2e35);--panel:light-dark(#f5f6f8,#1a1d22);
+--acc:light-dark(#a3182f,#ff8292);--acc-soft:light-dark(#fbeef0,#2b1a1e);
+--eu:light-dark(#1f4fa3,#8fb3ff);--eu-soft:light-dark(#eef3fc,#18213a);
+--warn:light-dark(#8a5a00,#f3c05a);--warn-soft:light-dark(#fdf5e4,#2a2414);--ok:light-dark(#1d6b45,#7fd3a6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+header{padding:18px max(4vw,16px) 0;border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 12px;font-size:15px}
+.fiches{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.fiche{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;background:var(--bg)}
+.fiche:hover{border-color:var(--acc)}
+.fiche svg{flex:none}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs button{font:inherit;font-weight:600;border:0;background:none;color:var(--muted);padding:12px 16px;min-height:44px;border-bottom:3px solid transparent;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+main{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:28px;padding:24px max(4vw,16px) 48px;max-width:1280px}
+main.wide{grid-template-columns:minmax(0,1fr)}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,30px)}
+.step{color:var(--muted);font-size:13px;margin:0 0 6px}
+h2{font-size:clamp(21px,2.4vw,27px);line-height:1.2;margin:0 0 10px;text-wrap:balance}
+h3{font-size:16px;margin:0 0 8px}
+.hint{background:var(--panel);border-radius:10px;padding:12px 16px;margin:0 0 18px;font-size:15px}
+.hint ul{margin:4px 0 0;padding-left:18px}
+.opts{display:grid;gap:10px}
+.opt{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:start;text-align:left;font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;min-height:56px;cursor:pointer}
+.opt:hover{border-color:var(--acc);background:var(--acc-soft)}
+.opt:focus-visible,.tabs button:focus-visible,.btn:focus-visible,.fiche:focus-visible,.trail button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.k{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--panel);font-weight:700;font-size:14px}
+.opt b{display:block;font-weight:600}
+.opt .d{display:block;color:var(--muted);font-size:14px;margin-top:2px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px;align-items:center}
+.btn{font:inherit;font-weight:600;min-height:44px;padding:10px 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#1a0b0e)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--panel);margin-bottom:10px}
+.res.urgent{border-color:var(--acc);border-width:2px}
+.res.urgent>.tag{background:var(--acc);color:light-dark(#fff,#1a0b0e)}
+.sec{margin-top:22px}
+.sec>h3{color:var(--acc)}
+.sec ul{margin:0;padding-left:20px}.sec li{margin:4px 0}
+li.w{list-style:none;margin-left:-20px;background:var(--warn-soft);border-left:3px solid var(--warn);padding:6px 10px;border-radius:0 8px 8px 0}
+li.n{list-style:none;margin-left:-20px;background:var(--panel);border-left:3px solid var(--muted);padding:6px 10px;border-radius:0 8px 8px 0;font-size:15px}
+.fr,.eu{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;padding:10px 12px;border-radius:10px;margin:8px 0}
+.fr{background:var(--acc-soft)}.eu{background:var(--eu-soft)}
+.fr>span:first-child,.eu>span:first-child{font-size:20px;line-height:1.2}
+.agree{color:var(--ok);font-weight:600;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 0}
+.chip{font-size:13px;padding:3px 10px;border-radius:99px;border:1px solid var(--line)}
+.risk{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:8px}
+.rbox{border-radius:12px;padding:14px 16px;border:1.5px solid var(--line)}
+.rbox .lab{font-size:13px;color:var(--muted)}
+.rbox .val{font-size:24px;font-weight:700;line-height:1.2}
+.rbox.fr2{border-color:var(--acc)}.rbox.eu2{border-color:var(--eu)}
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:6px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left}
+td.num,th.num{text-align:right;white-space:nowrap}
+tr.me td{background:var(--eu-soft);font-weight:600}
+.src{color:var(--muted);font-size:13px;margin-top:18px}
+.verdict{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:12px;font-weight:600;margin:6px 0 10px}
+.v-yes{background:var(--acc-soft);color:var(--acc)}.v-no{background:light-dark(#eaf6ef,#13241b);color:var(--ok)}.v-mid{background:var(--warn-soft);color:var(--warn)}
+.scroll{overflow-x:auto}
+.fig svg{display:block;min-width:600px;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--muted);margin:6px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px}
+aside h3{font-size:15px}
+.trail{list-style:none;margin:0;padding:0}
+.trail li{border-left:2px solid var(--line);padding:0 0 14px 16px;position:relative}
+.trail li::before{content:"";position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--acc)}
+.trail .q{font-size:13px;color:var(--muted)}
+.trail button{font:inherit;font-weight:600;background:none;border:0;padding:0;color:var(--ink);text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.empty{color:var(--muted);font-size:15px}
+.note{color:var(--muted);font-size:13px;margin-top:20px;border-top:1px solid var(--line);padding-top:12px}
+.toast{color:var(--acc);font-weight:600;font-size:14px}
+.schbtns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 18px}
+.schbtns button[aria-pressed=true]{border-color:var(--acc);background:var(--acc-soft)}
+.patient{font-size:17px}
+@media(prefers-reduced-motion:no-preference){.card{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+
+fieldset.grp{border:1px solid var(--line);border-radius:12px;padding:12px 16px 14px;margin:0 0 12px}
+fieldset.grp legend{font-weight:700;font-size:15px;padding:0 6px}
+.grp .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.grp .sublab{font-size:13px;color:var(--muted);margin:10px 0 2px}
+.pill{position:relative;display:inline-flex}
+.pill input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.pill span{display:inline-flex;align-items:center;min-height:42px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--line);font-size:15px;cursor:pointer;user-select:none}
+.pill input:checked+span{border-color:var(--acc);background:var(--acc-soft);font-weight:600}
+.pill input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.pill input[type=checkbox]+span::before{content:"";width:14px;height:14px;border:1.5px solid var(--muted);border-radius:4px;margin-right:8px;flex:none}
+.pill input[type=checkbox]:checked+span::before{background:var(--acc);border-color:var(--acc)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 12px}
+.missing{color:var(--acc);font-size:14px;font-weight:600}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.dec{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr);border:1.5px solid var(--line);border-radius:14px;overflow:hidden;margin-top:14px}
+.dec>div{padding:12px 16px;border-bottom:1px solid var(--line)}
+.dec>div:nth-last-child(-n+2){border-bottom:0}
+.dec .dl{background:var(--panel);font-weight:700;font-size:14px}
+.dec .dv{font-size:16px}
+.dec .dv b{font-size:17px}
+.dec .fl{margin-right:6px}
+@media(max-width:600px){.dec{grid-template-columns:minmax(0,1fr)}.dec .dl{border-bottom:0;padding-bottom:4px}}
+details.stats{margin-top:26px;border-top:2px solid var(--line);padding-top:6px}
+details.stats summary{cursor:pointer;font-weight:700;color:var(--muted);padding:8px 0;min-height:44px}
+.foot{color:var(--muted);font-size:13px;margin-top:8px}
+input[type=date],input[type=text],select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+label.f{display:grid;gap:4px;font-size:14px;font-weight:600;margin-bottom:10px}
+.ac td,.ac th{vertical-align:top}
+.ac td.when{white-space:nowrap;font-weight:600}
+.msg{white-space:pre-wrap;background:var(--panel);border-radius:10px;padding:12px 14px;font-size:15px}
+dialog{border:0;border-radius:16px;padding:0;max-width:560px;width:calc(100% - 32px);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(10,12,16,.45)}
+dialog .in{padding:22px 24px}
+.fiche.ord{border-color:var(--acc);color:var(--acc)}
+.rtabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:6px 0 18px}
+.rtabs button{font:inherit;font-weight:600;font-size:15px;border:0;background:none;color:var(--muted);padding:10px 14px;min-height:44px;border-bottom:3px solid transparent;cursor:pointer}
+.rtabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+.rtabs button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.ln{padding:2px 0}.ln+.ln{border-top:1px dashed var(--line)}
+.ex{padding:6px 0}.ex+.ex{border-top:1px dashed var(--line)}
+.ex b{display:block;font-size:19px;line-height:1.3}.ex b i{font-weight:500;font-size:16px}
+.ex>i,i.why{display:block;font-size:13px;color:var(--muted);font-style:italic;margin-top:2px}
+b.big{font-size:20px}
+.plan-t{font-size:18px;margin:4px 0 10px}
+.fig{margin-bottom:14px}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1>TVNIM : aide à la décision</h1>
+      <p class="sub">Parcours complet du patient : bilan, anapath, traitement, BCG et suivi. Recommandations AFU en priorité.</p>
+    </div>
+    <nav class="fiches" aria-label="Documents à imprimer">
+      <button class="fiche ord" id="openOrd" type="button"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6V1h8v5M4 12H2V6h12v6h-2M4 9h8v6H4z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>Imprimer ordonnance ECBU</button>
+      <a class="fiche" target="_blank" rel="noopener" href="https://www.urofrance.org/wp-content/uploads/2025/05/RTUV-RESECTION-TRANS-URETHRALE-DE-VESSIE.pdf"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6V1h8v5M4 12H2V6h12v6h-2M4 9h8v6H4z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>Imprimer fiche AFU RTUV</a>
+      <a class="fiche" target="_blank" rel="noopener" href="https://www.urofrance.org/espace-grand-public/"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6V1h8v5M4 12H2V6h12v6h-2M4 9h8v6H4z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>Imprimer fiche AFU cystoscopie</a>
+      <a class="fiche" target="_blank" rel="noopener" href="https://www.urofrance.org/wp-content/uploads/2026/07/Carnet-de-suivi-patient-BCG-digital-AFU.pdf"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6V1h8v5M4 12H2V6h12v6h-2M4 9h8v6H4z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>Carnet de suivi BCG (AFU)</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  <section id="stage" aria-live="polite"></section>
+  <aside id="side">
+    <h3>Parcours du patient</h3>
+    <ol class="trail" id="trail"></ol>
+    <p class="note">Les fiches AFU s'ouvrent dans ton navigateur : imprime-les avec ⌘P. La fiche cystoscopie est dans l'espace grand public d'urofrance.org (« Uréthrocystoscopie chez l'homme » ou « chez la femme »).<br><br>Sources : CCAFU 2024-2026 (TVNIM) 🇫🇷, EAU NMIBC 2026 🇪🇺, GIHP-SFAR 2026 (anticoagulants), croisées avec tes cours. Outil d'aide : ne remplace ni ton jugement clinique ni la RCP.</p>
+  </aside>
+</main>
+<dialog id="ord" aria-labelledby="ordT">
+  <form class="in" method="dialog" id="ordForm">
+    <h2 id="ordT">Ordonnance ECBU</h2>
+    <label class="f">Patient (nom, prénom)<input type="text" id="oPat" autocomplete="off"></label>
+    <label class="f">Date de naissance<input type="text" id="oDdn" placeholder="jj/mm/aaaa" autocomplete="off"></label>
+    <label class="f">Prescripteur<input type="text" id="oDoc" placeholder="Dr …" autocomplete="off"></label>
+    <label class="f">Contexte
+      <select id="oCtx">
+        <option value="rtuv">Avant RTUV</option>
+        <option value="cysto">Avant cystoscopie (symptômes ou terrain à risque)</option>
+        <option value="bcg">Sous BCG, patient symptomatique</option>
+        <option value="ctrl">Contrôle</option>
+      </select></label>
+    <div class="msg" id="oPrev"></div>
+    <div class="bar">
+      <button class="btn pri" type="button" id="oPdf">Télécharger le PDF à imprimer</button>
+      <button class="btn" type="button" id="oCopy">Copier le texte</button>
+      <button class="btn" value="close">Fermer</button>
+      <span class="toast" id="oToast"></span>
+    </div>
+    <p class="foot">Le PDF s'ouvre dans Aperçu ou ton navigateur : imprime-le avec ⌘P. Le nom du prescripteur reste mémorisé dans ce navigateur.</p>
+  </form>
+</dialog>
+<script>
+{
+const FR = t => `<div class="fr"><span>🇫🇷</span><div>${t}</div></div>`;
+const EU = t => `<div class="eu"><span>🇪🇺</span><div>${t}</div></div>`;
+const AG = t => `<p class="agree">🇫🇷 🇪🇺 Accord AFU / EAU${t ? ' : ' + t : ''}</p>`;
+const UL = (items) => `<ul>${items.map(i => i[0] === '!' ? `<li class="w">⚠ ${i.slice(1)}</li>` : i[0] === '~' ? `<li class="n">📝 ${i.slice(1)}</li>` : `<li>${i}</li>`).join('')}</ul>`;
+const SEC = (h, body) => `<div class="sec"><h3>${h}</h3>${body}</div>`;
+const LINK = {
+  rtuv: ['Imprimer fiche AFU RTUV', 'https://www.urofrance.org/wp-content/uploads/2025/05/RTUV-RESECTION-TRANS-URETHRALE-DE-VESSIE.pdf'],
+  cysto: ['Imprimer fiche AFU cystoscopie', 'https://www.urofrance.org/espace-grand-public/'],
+  ecbu: ['Imprimer ordonnance ECBU', '#'],
+  bcg: ['Carnet de suivi BCG (AFU)', 'https://www.urofrance.org/wp-content/uploads/2026/07/Carnet-de-suivi-patient-BCG-digital-AFU.pdf']
+};
+
+
+/* ---------- Risque ---------- */
+const AGGR = { micro: 'micropapillaire', plasmo: 'plasmocytoïde', sarco: 'sarcomatoïde', nids: 'en nids', ne: 'neuroendocrine / petites cellules' };
+const VHF = S => S.lvi || S.aggr.length > 0 || S.pu === 'papT1';
+const ORDER = ['Faible', 'Intermédiaire', 'Haut', 'Très haut'];
+const atLeast = (g, min) => ORDER.indexOf(g) < ORDER.indexOf(min) ? min : g;
+function afuBase(S) {
+  if (VHF(S)) return 'Très haut';
+  if (S.stade === 'CIS') return 'Haut';
+  const hg = S.grade === 'HG';
+  if (S.stade === 'T1' && hg && (S.cis || S.multi || S.big)) return 'Très haut';
+  if (S.stade === 'T1' || hg || S.cis) return 'Haut';
+  if (!S.multi && !S.big && S.recid === 'prim') return 'Faible';
+  return 'Intermédiaire';
+}
+function eauBase(S) {
+  if (VHF(S)) return 'Très haut';
+  if (S.stade === 'CIS') return 'Haut';
+  const n = (S.age70 ? 1 : 0) + (S.multi ? 1 : 0) + (S.big ? 1 : 0), hg = S.grade === 'HG', prim = S.recid === 'prim';
+  if (S.stade === 'Ta') {
+    if (!hg) {
+      if (S.cis) return 'Haut';
+      if (prim && n <= 1) return 'Faible';
+      if (n === 3) return 'Haut';
+      return 'Intermédiaire';
+    }
+    if (S.cis) return n === 3 ? 'Très haut' : 'Haut';
+    return n >= 2 ? 'Haut' : 'Intermédiaire';
+  }
+  if (hg) return S.cis ? (n >= 1 ? 'Très haut' : 'Haut') : (n === 3 ? 'Très haut' : 'Haut');
+  if (S.cis) return 'Haut';
+  if (n >= 2) return 'Haut';
+  if (prim && n === 0) return 'Faible';
+  return 'Intermédiaire';
+}
+const puMin = S => (S.pu === 'cis' || S.pu === 'ducts') ? 'Haut' : 'Faible';
+const afuRisk = S => atLeast(afuBase(S), puMin(S));
+const eauRisk = S => atLeast(eauBase(S), puMin(S));
+const PROG = { 'Faible': ['0,06 %', '0,93 %', '3,7 %'], 'Intermédiaire': ['1,0 %', '4,9 %', '8,5 %'], 'Haut': ['3,5 %', '9,6 %', '14 %'], 'Très haut': ['16 %', '40 %', '53 %'] };
+function reResection(S) {
+  const r = [];
+  if (S.complete !== 'oui') r.push(['yes', 'Résection incomplète ou douteuse.']);
+  const lowTa = S.stade === 'Ta' && S.grade !== 'HG';
+  if (!S.muscle && !lowTa && S.stade !== 'CIS') r.push(['yes', 'Pas de musculeuse sur les copeaux.']);
+  if (S.stade === 'T1') r.push(['yes', 'pT1 : second look systématique (sur-stadement dans environ 20 % des cas).']);
+  if (S.stade === 'Ta' && S.grade === 'HG' && !r.length) r.push(['mid', 'pTa haut grade : pas systématique. À discuter (tumeur résiduelle dans environ la moitié des cas selon l’AFU, sans bénéfice démontré sur la récidive).']);
+  if (!S.muscle && lowTa) r.push(['no', 'pTa bas grade sans musculeuse : pas de nouvelle résection nécessaire.']);
+  if (S.pu === 'none' && S.sex === 'h' && (S.stade === 'T1' || S.cis)) r.push(['info', '🇪🇺 Si l’urètre prostatique n’a pas été biopsié (T1, CIS, tumeur du col), le faire lors de la nouvelle résection.']);
+  return r;
+}
+/* Traitement AFU : [1re intention, 2e intention] ; EAU pour l'onglet Options */
+const TR = {
+  fr: {
+    'Faible': ['IPOP ou irrigation continue 24 h, puis rien d’autre', 'Récidive : nouvelle RTUV et nouvelle stratification ; surveillance active possible si critères'],
+    'Intermédiaire': ['IPOP + mitomycine C 40 mg, 8 instillations hebdomadaires (ou épirubicine 50 mg)', 'Échec ou récidive : BCG pendant 1 an (induction + entretien)'],
+    'Haut': ['BCG <i>(BCG-medac®)</i> pleine dose : 6 instillations d’induction + entretien 3 ans', 'Échec du BCG : cystectomie totale avec curage'],
+    'Très haut': ['BCG 3 ans OU cystectomie totale + curage étendu d’emblée', 'Échec du BCG : cystectomie'],
+    'CIS': ['BCG : 6 instillations d’induction, puis biopsies à 3 mois', 'CIS persistant : 2e induction ou entretien ; persistance après 2 cycles : cystectomie']
+  },
+  eu: {
+    'Faible': 'IPOP dans les 24 h, puis aucun autre traitement.',
+    'Intermédiaire': 'Chimiothérapie d’induction ± entretien jusqu’à 1 an, <b>ou BCG pleine dose 1 an d’emblée</b>. IPOP seulement si récidive ≤ 1/an et faible score de récidive.',
+    'Haut': 'BCG pleine dose <b>1 à 3 ans</b> ; <b>discuter une cystectomie d’emblée</b>. Nouveau 2026 : sasanlimab ou durvalumab ajoutés au BCG chez certains patients naïfs de BCG.',
+    'Très haut': '<b>Discuter d’abord la cystectomie d’emblée</b> ; si impossible ou refusée, BCG 1 à 3 ans (± sasanlimab ou durvalumab).',
+    'CIS': 'BCG avec entretien, ou cystectomie. CIS persistant à 6 mois = réfractaire au BCG.'
+  }
+};
+/* Surveillance AFU, une ligne par examen */
+const SVL = {
+  'Faible': ['Cystoscopie à 3 mois', 'Cystoscopie à 12 mois', 'Puis cystoscopie 1 fois par an pendant 5 ans'],
+  'Intermédiaire': ['Cystoscopie + cytologie à 3 et 6 mois', 'Puis tous les 6 mois jusqu’à 2 ans', 'Puis 1 fois par an (au-delà de 10 ans)'],
+  'Haut': ['Cystoscopie + cytologie à 3 et 6 mois, puis tous les 3 mois jusqu’à 2 ans', 'Puis tous les 6 mois jusqu’à 5 ans', 'Puis 1 fois par an, à vie', 'Uroscanner 1 fois par an', 'Cystoscopies à poursuivre tant que le patient fume']
+};
+const SVEU = { 'Faible': 'Identique à l’AFU ; arrêt ou examen moins invasif envisageable après 5 ans sans récidive.', 'Intermédiaire': 'Cystoscopie à M3, puis tous les 6 mois jusqu’à 2 ans, puis annuelle jusqu’à 10 ans, <b>sans cytologie</b>.', 'Haut': 'Identique pour la cystoscopie et la cytologie ; uroscanner annuel jusqu’à 5 ans, puis tous les 2 ans jusqu’à 10 ans.' };
+const svKey = g => (g === 'Très haut' || g === 'CIS') ? 'Haut' : g;
+const lines = a => a.map(x => `<div class="ln">${x}</div>`).join('');
+
+const joinLow = a => a.map((x, i) => i ? x[0].toLowerCase() + x.slice(1) : x).join(' ; ');
+
+/* ---------- Arbre ---------- */
+const N = {
+ e0: { q: 'Où en est le patient ?', opts: [
+  ['Nouveau patient : parcours complet', 'De la cystoscopie diagnostique jusqu’au suivi', 'cy'],
+  ['Résultat anatomopathologique de RTUV', 'Cocher les items du compte rendu', 'ana'],
+  ['Sous BCG : avant une instillation', 'Faut-il instiller aujourd’hui ?', 'b0'],
+  ['Récidive pendant ou après le BCG', 'BCG optimal ? non-répondeur ?', 'bcg'],
+  ['Autre récidive ou suivi anormal', 'Pendant la surveillance', 's1'] ]},
+ p1: { q: 'La tumeur paraît-elle infiltrante ?', hint: ['Aspect solide, sessile ou volumineux', 'Urétérohydronéphrose', 'Épaississement pariétal à l’imagerie'], f: 'infil', opts: [
+  ['Non, aspect papillaire', 'TVNIM probable', 'p2', false],
+  ['Oui, suspicion d’infiltration', 'TVIM possible', 'p2', true] ]},
+ p2: { q: 'Le patient prend-il un anticoagulant ou un antiagrégant ?', f: 'acOn', opts: [
+  ['Non', '', 'rPre', false],
+  ['Oui', 'Saisir le traitement : arrêt, relais et reprise', 'ac', true] ]},
+ ac: { form: 'ac', q: 'Traitement antithrombotique' },
+ cy: { form: 'cy', q: 'Cystoscopie diagnostique' },
+ bcg: { form: 'bcg', q: 'Récidive après BCG' },
+ rBcgRes: { bcg: true },
+ ana2: { form: 'ana', second: true, q: 'Second look' },
+ ana: { form: 'ana', q: 'Compte rendu anatomopathologique' },
+ rPre: { pre: true, next: [['Après la RTUV : saisir l’anapath', 'ana']] },
+ rAna: { compute: true },
+ b0: { q: 'Y a-t-il une contre-indication du jour ?', hint: ['Hématurie macroscopique', 'Sondage traumatique ou douloureux', 'Infection urinaire symptomatique', 'Geste urologique récent (RTUV de moins de 2 à 4 semaines)'], opts: [['Oui', 'Au moins une', 'rBCGdefer'], ['Non', 'Aucune', 'b1']] },
+ b1: { q: 'Fièvre ou signes généraux depuis la dernière instillation ?', hint: ['Fièvre > 38,5 °C, frissons, altération de l’état général, arthralgies, toux'], opts: [['Oui', 'Suspicion d’effet secondaire majeur', 'rBCGsys'], ['Non', '', 'b2']] },
+ b2: { q: 'Symptômes urinaires ou génitaux depuis la dernière instillation ?', opts: [
+  ['Aucun', 'Retour à l’état antérieur', 'rBCGgo'],
+  ['Cystite de moins de 48 h', 'Brûlures, pollakiurie', 'rCyst48'],
+  ['Cystite de 48 h à 7 jours', '', 'rCyst7'],
+  ['Cystite de plus de 7 jours', '', 'rCystLong'],
+  ['Orchi-épididymite', 'Bourse douloureuse', 'rOrchi'] ]},
+ s1: { q: 'Quelle situation ?', opts: [
+  ['Récidive pTa bas grade d’une tumeur de faible risque', 'Petite récidive en cystoscopie', 'rRecLow'],
+  ['Récidive pendant ou après le BCG', 'Saisir le BCG reçu et la récidive', 'bcg'],
+  ['Cytologie positive, cystoscopie normale', 'Haut grade à la cytologie', 'rCyto'],
+  ['Nouvelle tumeur réséquée', 'Saisir l’anapath', 'ana'] ]},
+
+ rTVIM: { r: 'Tumeur infiltrant le muscle', urgent: 1, html: () => SEC('Conduite', UL(['Uro-TDM + TDM thoracique, TEP-FDG à discuter', 'Présentation en RCP', 'Proposer les deux options : chimio néoadjuvante + cystectomie, ou traitement trimodal', 'Voir la fiche TVIM de ton dossier'])) },
+ rStroma: { r: 'Invasion du stroma prostatique', urgent: 1, html: () => SEC('Conduite', UL(['Ce n’est plus une TVNIM : tumeur infiltrante (urètre prostatique pT2, ou T4a si l’invasion vient de la vessie)', 'Bilan d’extension (uro-TDM, TDM thoracique) et RCP', 'Cystoprostatectomie à discuter, avec chimiothérapie néoadjuvante selon le stade'])) },
+ rSquam: { r: 'Carcinome épidermoïde pur', urgent: 1, html: () => SEC('Pourquoi il sort de l’algorithme', UL(['Ce n’est pas un carcinome urothélial : les groupes de risque AFU et EAU, le BCG et la mitomycine ne s’appliquent pas', 'D’après tes cours : la chimiothérapie est inefficace, cystectomie d’emblée ; survie globale d’environ 50 % à 5 ans', 'Bilan d’extension et RCP'])) },
+ rBCGdefer: { r: 'Reporter l’instillation', html: () => SEC('Conduite', UL(['Reporter, traiter la cause (ECBU si infection symptomatique)', 'Reprendre quand l’urothélium est sain']) + FR('Contre-indications relatives : hématurie macroscopique, sondage traumatique, 2 à 4 semaines après un geste urologique, infection urinaire symptomatique.') + EU('Contre-indications absolues : 2 premières semaines après la RTUV, hématurie visible, sondage traumatique, infection urinaire symptomatique.') + UL(['Ne sont PAS des contre-indications : leucocyturie, hématurie microscopique, bactériurie asymptomatique.'])), links: ['ecbu', 'bcg'] },
+ rBCGgo: { r: 'Instillation possible', html: () => SEC('Conduite', UL(['Faire l’instillation prévue', 'Bactériurie asymptomatique (ECBU positif sans symptôme) : pas de report']) + AG('la bactériurie asymptomatique ne contre-indique pas le BCG.')), links: ['bcg'] },
+ rCyst48: { r: 'Cystite au BCG de moins de 48 h', html: () => SEC('Conduite', FR('Traitement symptomatique, <b>BCG poursuivi</b>.') + EU('Traitement symptomatique (AINS, mirabégron) ; si les symptômes persistent, reporter et faire un ECBU.') + UL(['~Tes notes disaient de décaler d’une semaine : pour l’AFU, on poursuit tant que la cystite dure moins de 7 jours.'])), links: ['bcg'] },
+ rCyst7: { r: 'Cystite au BCG de 48 h à 7 jours', html: () => SEC('Conduite', FR('Traitement symptomatique et <b>BCG poursuivi avec mesures préventives</b> : ofloxacine 200 mg 6 h et 18 h après l’instillation.') + EU('Reporter l’instillation, ECBU, traitement probabiliste ; quinolones si ECBU négatif (avec prudence).') + UL(['~Tes notes : paracétamol + Spasfon + anticholinergique + FQ et report d’une semaine. C’est proche de l’EAU ; l’AFU préfère poursuivre.'])), links: ['ecbu', 'bcg'] },
+ rCystLong: { r: 'Cystite au BCG de plus de 7 jours', urgent: 1, html: () => SEC('Conduite', FR('<b>Suspendre le BCG</b>, voire l’arrêter définitivement, ± corticoïdes.') + EU('Reporter, ECBU, puis cystoscopie si l’hématurie ou les symptômes persistent.') + UL(['!Une hématurie ou des signes persistants doivent faire évoquer une récidive : cystoscopie.'])), links: ['ecbu', 'bcg'] },
+ rOrchi: { r: 'Orchi-épididymite sous BCG', urgent: 1, html: () => SEC('Conduite', FR('Germe urinaire : antibiotique probabiliste (ceftriaxone) et suspension du BCG. Orchi-épididymite à BCG : traitement anti-BCG et <b>arrêt définitif</b>.') + EU('Arrêt du BCG, ECBU, quinolones.')), links: ['ecbu', 'bcg'] },
+ rBCGsys: { r: 'Effet secondaire majeur du BCG', urgent: 1, html: () => SEC('Conduite', UL(['Hospitalisation, hémocultures, bilan hépatique, radiographie de thorax']) + FR('Prostatite granulomateuse fébrile ou effet majeur : trithérapie anti-BCG (isoniazide + rifampicine + éthambutol) ± corticoïdes, <b>arrêt définitif</b> du BCG.') + EU('Fièvre > 38,5 °C plus de 48 h : arrêt définitif, bilan complet, avis infectiologue.') + UL(['!Pas de pyrazinamide : M. bovis y est naturellement résistant.'])), links: ['bcg'] },
+ rRecLow: { r: 'Récidive pTa bas grade', html: () => SEC('Options', FR('<b>Surveillance active</b> possible : récidive d’une TVNIM de faible risque, pTa bas grade, moins de 5 tumeurs, petite taille (1 à 1,5 cm), cytologie négative, patient asymptomatique. Cystoscopie + cytologie tous les 3 mois la 1re année, puis tous les 6 mois.') + EU('Petite récidive pTa bas grade plus d’un an après : RTUV + IPOP. Chimio-ablation, fulguration en consultation ou surveillance active envisageables.') + UL(['Sinon : RTUV et saisie de l’anapath.'])), links: ['cysto'], next: [['Saisir l’anapath de la récidive', 'ana']] },
+ rBCGfail: { r: 'Échec du BCG', urgent: 1, html: () => SEC('Conduite', AG('cystectomie avec curage = standard, après RCP.') + FR('Cystectomie sans délai (environ 3 mois) pour le CIS non-répondeur.') + EU('Si cystectomie impossible ou refusée : options de préservation, idéalement en essai (gemcitabine/docétaxel, TAR-200, nadofaragène, pembrolizumab…), erdafitinib si altération FGFR.'))
+  + SEC('Définitions', FR('<b>Non-répondeur</b> : BCG optimal (≥ 5/6 instillations d’induction et ≥ 2/3 du 1er entretien) + récidive haut grade dans les 6 mois (papillaire) ou 12 mois (CIS), ou T1 haut grade persistant après l’induction.') + EU('<b>Réfractaire</b> : T1 HG à 3 mois, Ta HG à 3 et/ou 6 mois, CIS persistant à 6 mois, ou haut grade pendant l’entretien. <b>Non-répondeur</b> : réfractaire, ou récidive haut grade dans les 6 mois (Ta/T1) ou 12 mois (CIS) après un BCG adéquat.')) },
+ rCyto: { r: 'Cytologie positive, cystoscopie normale', html: () => SEC('Examens complémentaires', AG('biopsies vésicales (guidées par fluorescence si possible), biopsies de l’urètre prostatique, uroscanner pour le haut appareil.') + UL(['Urétéroscopie si doute sur le haut appareil'])), links: ['cysto'] }
+};
+
+/* ---------- Formulaires ---------- */
+const pill = (type, name, val, label, checked) => `<label class="pill"><input type="${type}" name="${name}" value="${val}"${checked ? ' checked' : ''}><span>${label}</span></label>`;
+const grp = (legend, inner) => `<fieldset class="grp"><legend>${legend}</legend>${inner}</fieldset>`;
+const rowR = (name, opts, sel) => `<div class="row">${opts.map(([v, l]) => pill('radio', name, v, l, sel === v)).join('')}</div>`;
+const b01 = v => v === undefined ? null : (v ? '1' : '0');
+const submitBar = label => `<div class="bar"><button class="btn pri" type="submit">${label}</button><span class="missing" id="miss"></span><button class="btn" type="button" id="back">Retour</button></div></form>`;
+function anaForm(P, second) {
+  return `<p class="step">${second ? 'Résultat de la nouvelle résection (second look).' : 'Coche ce qui figure sur le compte rendu, puis calcule.'}</p><h2>${second ? 'Anapath du second look' : 'Compte rendu anatomopathologique'}</h2><form id="fAna" data-second="${second ? 1 : 0}">`
+   + grp('Tumeur', `<div class="sublab">Stade</div>${rowR('stade', (second ? [['T0', 'Pas de tumeur résiduelle']] : []).concat([['Ta', 'pTa'], ['T1', 'pT1'], ['CIS', 'CIS isolé'], ['T2', 'pT2 ou plus']]), P.stade)}
+      <div class="sublab">Grade (OMS 2022)</div>${rowR('grade', [['LG', 'Bas grade'], ['HG', 'Haut grade'], ['PUN', 'TPUFPM']], P.grade)}
+      <div class="row" style="margin-top:10px">${pill('checkbox', 'cis', '1', 'CIS associé', P.cis)}${pill('checkbox', 'lvi', '1', 'Emboles lymphovasculaires', P.lvi)}</div>`)
+   + `<div class="grid2">` + (second ? '' : grp('Nombre et taille', `${rowR('multi', [['0', 'Unique'], ['1', 'Multiples']], b01(P.multi))}<div style="height:8px"></div>${rowR('big', [['0', '< 3 cm'], ['1', '≥ 3 cm']], b01(P.big))}`))
+   + grp('Qualité de la résection', `<div class="sublab">Musculeuse (détrusor)</div>${rowR('muscle', [['1', 'Présente'], ['0', 'Absente']], b01(P.muscle))}<div class="sublab">Résection (compte rendu opératoire)</div>${rowR('complete', [['oui', 'Complète'], ['non', 'Incomplète'], ['doute', 'Doute']], P.complete || 'oui')}`) + `</div>`
+   + (second ? '' : grp('Sous-types histologiques', `<div class="row">${Object.entries(AGGR).map(([k, l]) => pill('checkbox', 'aggr', k, l, (P.aggr || []).includes(k))).join('')}</div>
+      <div class="row" style="margin-top:8px">${pill('checkbox', 'diverg', '1', 'Différenciation épidermoïde ou glandulaire (contingent)', P.diverg)}${pill('checkbox', 'squam', '1', 'Carcinome épidermoïde pur', P.squam)}</div>`)
+   + `<div class="grid2">` + grp('Urètre prostatique', `${rowR('sex', [['h', 'Homme'], ['f', 'Femme']], P.sex || 'h')}<div class="sublab">Atteinte</div>${rowR('pu', [['none', 'Non atteint / non biopsié'], ['cis', 'CIS de la muqueuse'], ['ducts', 'CIS des canaux prostatiques'], ['papT1', 'Tumeur papillaire / pT1'], ['stroma', 'Invasion du stroma']], P.pu || 'none')}`)
+   + grp('Patient', `${rowR('recid', [['prim', 'Tumeur primaire'], ['rec', 'Récidive']], P.recid || 'prim')}<div class="row" style="margin-top:8px">${pill('checkbox', 'age70', '1', 'Plus de 70 ans', P.age70)}</div>`) + `</div>`)
+   + submitBar('Calculer le risque et la conduite');
+}
+function readAna(f) {
+  const second = f.dataset.second === '1';
+  const v = n => (f.querySelector(`[name=${n}]:checked`) || {}).value, c = n => !!f.querySelector(`[name=${n}]:checked`), bv = n => v(n) === undefined ? undefined : v(n) === '1';
+  const S = { stade: v('stade'), grade: v('grade'), cis: c('cis'), lvi: c('lvi'), multi: bv('multi'), big: bv('big'), muscle: bv('muscle'), complete: v('complete'), aggr: [...f.querySelectorAll('[name=aggr]:checked')].map(x => x.value), diverg: c('diverg'), squam: c('squam'), sex: v('sex'), pu: v('pu'), recid: v('recid'), age70: c('age70') };
+  if (S.stade === 'CIS') Object.assign(S, { grade: 'HG', cis: true, multi: false, big: false, muscle: true, complete: 'oui' });
+  if (S.sex === 'f') S.pu = 'none';
+  const miss = [];
+  if (!S.stade) miss.push('stade');
+  if (second) { if (!['T0', 'T2', 'CIS'].includes(S.stade) && !S.grade) miss.push('grade'); if (S.muscle === undefined && S.stade !== 'CIS') miss.push('musculeuse'); }
+  else if (S.stade !== 'T2' && !S.squam && S.pu !== 'stroma') { if (!S.grade) miss.push('grade'); if (S.multi === undefined) miss.push('nombre'); if (S.big === undefined) miss.push('taille'); if (S.muscle === undefined) miss.push('musculeuse'); }
+  return { S, miss, second };
+}
+function bcgForm(P) {
+  return `<p class="step">Récidive pendant ou après un traitement par BCG.</p><h2>BCG reçu et type de récidive</h2><form id="fBcg">`
+   + `<div class="grid2">` + grp('Induction reçue', rowR('ind', [['6', '6 / 6'], ['5', '5 / 6'], ['4', '4 / 6 ou moins']], P.ind))
+   + grp('Après l’induction', rowR('after', [['none', 'Rien encore (contrôle à 3 mois)'], ['ind2', '2e induction (≥ 5 / 6)'], ['m1', '1er entretien ≥ 2 / 3'], ['m1low', '1er entretien < 2 / 3'], ['mlong', 'Entretien poursuivi au-delà']], P.after)) + `</div>`
+   + grp('Délai depuis la dernière instillation de BCG', rowR('delay', [['m3', 'Au contrôle de 3 mois'], ['le6', '6 mois ou moins'], ['m6to12', '6 à 12 mois'], ['gt12', 'Plus de 12 mois']], P.delay))
+   + `<div class="grid2">` + grp('Récidive', `<div class="sublab">Stade</div>${rowR('rst', [['Ta', 'pTa'], ['T1', 'pT1'], ['CIS', 'CIS isolé'], ['papCIS', 'Papillaire + CIS'], ['T2', 'pT2 ou plus']], P.rst)}<div class="sublab">Grade</div>${rowR('rgr', [['LG', 'Bas grade'], ['HG', 'Haut grade']], P.rgr)}`)
+   + grp('Second look de la récidive', rowR('rsl', [['na', 'Pas encore fait'], ['ok', 'Pas de tumeur ou bas grade'], ['hg', 'Haut grade résiduel']], P.rsl || 'na')) + `</div>`
+   + submitBar('Analyser l’échec du BCG');
+}
+function readBcg(f) {
+  const v = n => (f.querySelector(`[name=${n}]:checked`) || {}).value;
+  const B = { ind: v('ind'), after: v('after'), delay: v('delay'), rst: v('rst'), rgr: v('rgr'), rsl: v('rsl') };
+  if (B.rst === 'CIS' || B.rst === 'papCIS') B.rgr = 'HG';
+  const miss = ['ind', 'after', 'delay', 'rst', 'rgr'].filter(k => !B[k]).map(k => ({ ind: 'induction', after: 'après l’induction', delay: 'délai', rst: 'stade', rgr: 'grade' }[k]));
+  return { B, miss };
+}
+
+/* ---------- Anticoagulants (GIHP-SFAR 2026) ---------- */
+/* ---------- Anticoagulants (J0 = jour de la RTUV) ---------- */
+const MOLS = [
+ ['xa', 'Apixaban <i>(Eliquis®)</i>, rivaroxaban <i>(Xarelto®)</i>, édoxaban <i>(Lixiana®)</i>'], ['dabi', 'Dabigatran <i>(Pradaxa®)</i>'], ['warf', 'Warfarine <i>(Coumadine®)</i>'], ['flui', 'Fluindione <i>(Préviscan®)</i>'], ['aceno', 'Acénocoumarol <i>(Sintrom®, Minisintrom®)</i>'],
+ ['hbpm', 'HBPM curative : énoxaparine <i>(Lovenox®)</i>, tinzaparine <i>(Innohep®)</i>'], ['asp', 'Aspirine <i>(Kardégic®)</i>'], ['clopi', 'Clopidogrel <i>(Plavix®)</i>'], ['tica', 'Ticagrelor <i>(Brilique®)</i>'], ['prasu', 'Prasugrel <i>(Efient®)</i>']];
+const MN = k => MOLS.find(x => x[0] === k)[1];
+const RISKS = [['valve', 'Valve cardiaque mécanique'], ['fa', 'FA avec antécédent d’AVC, AIT ou embolie'], ['mtev', 'EP ou TVP proximale de moins de 3 mois'], ['stent', 'Stent coronaire récent (bithérapie en cours)'], ['prim', 'Aspirine en prévention primaire']];
+function fmt(d0, k) { if (!d0) return null; const d = new Date(d0 + 'T12:00:00'); d.setDate(d.getDate() + k); return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }); }
+const J = (d0, k) => { const lab = k === 0 ? 'J0' : (k > 0 ? 'J+' + k : 'J' + k); const f = fmt(d0, k); return f ? `${lab} (${f})` : lab; };
+function acPlan(A, d0) {
+  const rows = [], notes = [], has = m => A.mols.includes(m), r = k => A.risks.includes(k);
+  const highThromb = r('valve') || r('fa') || r('mtev');
+  const anticoag = ['xa', 'dabi', 'warf', 'flui', 'aceno', 'hbpm'].some(has);
+  if (has('xa')) rows.push([MN('xa'), 'Dernière prise ' + J(d0, A.dfg === 'lt30' ? -5 : -3), 'Aucun relais, pas de dosage', 'Dose habituelle à ' + J(d0, 2) + '–' + J(d0, 3) + ' (48–72 h), urines claires']);
+  if (has('dabi')) rows.push([MN('dabi'), A.dfg === 'lt30' ? 'Contre-indiqué si DFG < 30 : avis spécialisé' : 'Dernière prise ' + J(d0, A.dfg === 'ge50' ? -3 : -5), 'Aucun relais, pas de dosage', 'Dose habituelle à ' + J(d0, 2) + '–' + J(d0, 3) + ' (48–72 h)']);
+  const avk = [['warf', MN('warf'), -6], ['flui', MN('flui'), -5], ['aceno', MN('aceno'), -4]];
+  avk.forEach(([k, n, d]) => { if (has(k)) rows.push([n, 'Dernière prise ' + J(d0, d) + ' ; INR la veille ' + J(d0, -1), highThromb ? 'Relais HBPM curative : 1re injection le soir ' + J(d0, -3) + ', dernière le matin ' + J(d0, -1) : 'Pas de relais', 'Dose habituelle dans les 24 h (' + J(d0, 0) + ' soir ou ' + J(d0, 1) + ') ; sinon HBPM curative à 48–72 h jusqu’à INR ≥ 2']); });
+  if (has('hbpm')) rows.push([MN('hbpm'), 'Dernière injection au plus tard le matin ' + J(d0, -1), '—', 'Dose curative à ' + J(d0, 2) + '–' + J(d0, 3) + ' (48–72 h)']);
+  if (has('asp')) rows.push([MN('asp'), r('prim') ? 'Prévention primaire : arrêt possible, dernière prise ' + J(d0, -3) : '<b>Maintenue</b> (prévention secondaire, stent)', '—', 'Le plus tôt possible, au mieux le jour même, selon le saignement']);
+  if (has('clopi')) rows.push([MN('clopi'), 'Dernière prise ' + J(d0, -5), has('asp') ? 'Aspirine maintenue' : 'Relais par aspirine si prévention secondaire', 'Le plus tôt possible, au mieux le jour même']);
+  if (has('tica')) rows.push([MN('tica'), 'Dernière prise ' + J(d0, -5), has('asp') ? 'Aspirine maintenue' : 'Relais par aspirine', 'Le plus tôt possible']);
+  if (has('prasu')) rows.push([MN('prasu'), 'Dernière prise ' + J(d0, -7), has('asp') ? 'Aspirine maintenue' : 'Relais par aspirine', 'Le plus tôt possible']);
+  if (has('warf') || has('flui') || has('aceno')) notes.push('INR la veille > 1,5 : vitamine K 2 à 5 mg per os et contrôle de l’INR le lendemain.');
+  if (anticoag) notes.push('Thromboprophylaxie par HBPM à dose préventive dès H6–H12 (cancer actif), jusqu’à la reprise de la dose curative.');
+  if (has('xa') || has('dabi')) { if (r('mtev')) notes.push('!EP ou TVP de moins d’un mois sous AOD : décision au cas par cas (avis spécialisé).'); }
+  if (r('stent') && (has('clopi') || has('tica') || has('prasu'))) notes.push('!Stent récent sous bithérapie : reporter la RTUV si possible jusqu’à la fin de la bithérapie ; sinon décision avec le cardiologue (aspirine maintenue, arrêt du P2Y12).');
+  notes.push('Écrire sur l’ordonnance « dernière prise le … » et « reprise le … » (pas « arrêt à J-2 ») ; appel du patient à J1.');
+  return { rows, notes };
+}
+function cyForm(P) {
+  return `<p class="step">Coche ce que montre la cystoscopie (fibroscopie sous anesthésie locale).</p><h2>Cystoscopie diagnostique</h2><form id="fCy">`
+   + `<div class="grid2">` + grp('Nombre de lésions', rowR('n', [['1', '1'], ['2-4', '2 à 4'], ['5+', '5 ou plus']], P.n))
+   + grp('Taille de la plus grosse', rowR('t', [['lt1', '< 1 cm'], ['1-3', '1 à 3 cm'], ['ge3', '≥ 3 cm']], P.t)) + `</div>`
+   + grp('Aspect', `<div class="row">${[['ped', 'Papillaire pédiculé'], ['sess', 'Papillaire sessile'], ['solid', 'Solide / nodulaire'], ['plan', 'Zone plane érythémateuse (CIS ?)']].map(([k, l]) => pill('checkbox', 'asp', k, l, (P.asp || []).includes(k))).join('')}</div>`)
+   + grp('Siège', `<div class="row">${[['trig', 'Trigone'], ['col', 'Col vésical'], ['meat', 'Près d’un méat'], ['dome', 'Dôme'], ['div', 'Diverticule'], ['up', 'Urètre prostatique'], ['lat', 'Parois latérales / postérieure']].map(([k, l]) => pill('checkbox', 'site', k, l, (P.site || []).includes(k))).join('')}</div>`)
+   + `<div class="grid2">` + grp('Cytologie urinaire', rowR('cyto', [['nd', 'Non faite'], ['neg', 'Négative'], ['hg', 'Haut grade']], P.cyto || 'nd'))
+   + grp('Contexte', `${rowR('ctx', [['first', 'Première tumeur'], ['rec', 'Récidive']], P.ctx || 'first')}<div class="row" style="margin-top:8px">${pill('checkbox', 'uro', '1', 'Uroscanner déjà fait (bilan d’hématurie)', P.uro)}</div>`) + `</div>`
+   + submitBar('Continuer');
+}
+function readCy(f) {
+  const v = n => (f.querySelector(`[name=${n}]:checked`) || {}).value, all = n => [...f.querySelectorAll(`[name=${n}]:checked`)].map(x => x.value);
+  const C = { n: v('n'), t: v('t'), asp: all('asp'), site: all('site'), cyto: v('cyto'), ctx: v('ctx'), uro: !!f.querySelector('[name=uro]:checked') };
+  const miss = []; if (!C.n) miss.push('nombre'); if (!C.t) miss.push('taille'); if (!C.asp.length) miss.push('aspect');
+  return { C, miss };
+}
+function cyDerive(C) {
+  const has = (k, a) => (C[a] || []).includes(k);
+  const infil = has('solid', 'asp') || (has('sess', 'asp') && C.t === 'ge3');
+  const cisSusp = has('plan', 'asp') || C.cyto === 'hg';
+  const multi = C.n !== '1';
+  const uroInd = !C.uro && (has('trig', 'site') || C.cyto === 'hg' || multi);
+  const irm = infil || has('div', 'site');
+  const enBloc = C.ctx === 'first' && C.t !== 'ge3' && C.n !== '5+' && !infil;
+  const fluo = C.ctx === 'first' || cisSusp;
+  const bxPu = has('col', 'site') || has('trig', 'site') || has('up', 'site') || cisSusp;
+  return { infil, cisSusp, multi, uroInd, irm, enBloc, fluo, bxPu };
+}
+function acForm(A) {
+  return `<p class="step">Coche tout ce que prend le patient.</p><h2>Traitement antithrombotique</h2><form id="fAc">`
+   + grp('Date prévue de la RTUV', `<input type="date" name="d0" value="${A.d0 || ''}" aria-label="Date de la RTUV"><div class="foot">Facultatif : avec la date, le tableau donne les jours exacts.</div>`)
+   + grp('Molécules', `<div class="row">${MOLS.map(([k, l]) => pill('checkbox', 'mol', k, l, (A.mols || []).includes(k))).join('')}</div>`)
+   + `<div class="grid2">` + grp('Fonction rénale (DFG, mL/min)', rowR('dfg', [['ge50', '≥ 50'], ['30', '30 à 49'], ['lt30', '< 30']], A.dfg || 'ge50'))
+   + grp('Situations particulières', `<div class="row">${RISKS.map(([k, l]) => pill('checkbox', 'risk', k, l, (A.risks || []).includes(k))).join('')}</div>`) + `</div>`
+   + `<div class="bar"><button class="btn pri" type="submit">Voir la conduite</button><span class="missing" id="miss"></span><button class="btn" type="button" id="back">Retour</button></div></form>`;
+}
+function readAc(f) {
+  return { d0: f.querySelector('[name=d0]').value, mols: [...f.querySelectorAll('[name=mol]:checked')].map(x => x.value), dfg: (f.querySelector('[name=dfg]:checked') || {}).value, risks: [...f.querySelectorAll('[name=risk]:checked')].map(x => x.value) };
+}
+
+
+/* ---------- Schémas (année 1 détaillée, puis années 2 à 5) ---------- */
+const wk = (start, n, step = 0.25) => Array.from({ length: n }, (_, i) => +(start + i * step).toFixed(2));
+function drawPanel(rows, from, to, title, ticks, tickLab) {
+  rows = rows.map(r => Object.assign({}, r, { pts: r.pts.filter(p => p >= from && p <= to) })).filter(r => r.pts.length || r.keep);
+  if (!rows.length) return '';
+  const W = 720, L = 240, R = 28, rowH = 48, top = 62, H = top + rows.length * rowH + 8;
+  const X = m => L + ((m - from) / (to - from)) * (W - L - R);
+  const colour = c => c === 'acc' ? 'var(--acc)' : c === 'eu' ? 'var(--eu)' : c === 'alt' ? 'var(--warn)' : 'var(--ink)';
+  let g = `<text x="16" y="24" font-size="16" font-weight="700" fill="var(--ink)">${title}</text>`;
+  ticks.forEach(m => { g += `<line x1="${X(m)}" x2="${X(m)}" y1="${top - 10}" y2="${H - 6}" stroke="var(--line)"/><text x="${X(m)}" y="${top - 18}" text-anchor="middle" font-size="13" font-weight="${m % 12 === 0 && m ? 700 : 400}" fill="var(--${m % 12 === 0 && m ? 'ink' : 'muted'})">${tickLab(m)}</text>`; });
+  rows.forEach((r, i) => {
+    const y = top + i * rowH + 18;
+    g += `<text x="16" y="${y + (r.note ? -2 : 5)}" font-size="14" font-weight="600" fill="var(--ink)">${r.lab}</text>${r.note ? `<text x="16" y="${y + 15}" font-size="12.5" fill="var(--muted)">${r.note}</text>` : ''}<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-dasharray="2 4"/>`;
+    r.pts.forEach(p => { g += `<circle cx="${X(p)}" cy="${y}" r="${r.col === 'ink' ? 7 : 6}" fill="${colour(r.col)}"/>`; });
+  });
+  return `<div class="fig scroll"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}">${g}</svg></div>`;
+}
+function drawPlan(p) {
+  const y1 = drawPanel(p.rows, 0, 12, 'Première année, mois par mois', Array.from({ length: 13 }, (_, i) => i), m => m === 0 ? 'J0' : m === 12 ? '1 an' : 'M' + m);
+  const y2 = drawPanel(p.rows, 12.5, 60, 'De la 2e à la 5e année', [18, 24, 30, 36, 42, 48, 54, 60], m => m % 12 === 0 ? (m / 12) + ' ans' : 'M' + m);
+  return `<h3 class="plan-t">${p.title}</h3>${y1}${y2}<p class="foot">Chaque point = une séance. Schéma indicatif, en mois après la résection.</p><div class="patient">${UL(p.say)}</div>`;
+}
+function survRows(g) {
+  const k = svKey(g);
+  if (k === 'Faible') return [{ lab: 'Cystoscopie', col: 'eu', pts: [3, 12, 24, 36, 48, 60] }];
+  if (k === 'Intermédiaire') return [{ lab: 'Cystoscopie + cytologie', col: 'eu', pts: [3, 6, 12, 18, 24, 36, 48, 60] }];
+  return [{ lab: g === 'CIS' ? 'Cystoscopie + cytologie' : 'Cystoscopie + cytologie', note: g === 'CIS' ? '+ biopsies à 3 mois' : '', col: 'eu', pts: [3, 6, 9, 12, 15, 18, 21, 24, 30, 36, 42, 48, 54, 60] }, { lab: 'Uroscanner', col: 'acc', pts: [12, 24, 36, 48, 60] }];
+}
+const SAYSURV = { 'Faible': 'Cystoscopie à 3 mois, à 1 an, puis une fois par an.', 'Intermédiaire': 'Cystoscopie et analyse d’urine à 3 et 6 mois, puis tous les 6 mois jusqu’à 2 ans, puis une fois par an.', 'Haut': 'Cystoscopie et analyse d’urine tous les 3 mois pendant 2 ans, puis tous les 6 mois jusqu’à 5 ans, puis une fois par an à vie. Un scanner des reins et des uretères chaque année.' };
+function plans(g, need) {
+  const base = [{ lab: 'RTUV', col: 'ink', pts: [0] }], s0 = need ? 1.75 : 0.75, out = [];
+  if (need) base.push({ lab: 'Nouvelle résection', note: 'entre 2 et 6 semaines', col: 'ink', pts: [1.1] });
+  const ipop = g === 'Faible' ? { lab: 'IPOP ou irrigation 24 h', note: 'le jour de la résection', col: 'acc', pts: [0.05] } : g === 'CIS' ? null : { lab: 'IPOP', note: 'dans les 24 h', col: 'acc', pts: [0.05] };
+  const pre = ipop ? [base[0], ipop, ...base.slice(1)] : base;
+  const sayPre = [ipop ? (g === 'Faible' ? 'Le jour de la résection : une instillation de chimiothérapie dans la vessie, ou un lavage continu de la vessie pendant 24 h.' : 'Le jour de la résection : une instillation de chimiothérapie dans la vessie.') : null, need ? 'Une deuxième résection entre 2 et 6 semaines plus tard.' : null].filter(Boolean);
+  const bcg3 = [{ lab: 'BCG induction : 6 séances', note: '1 par semaine', col: 'acc', pts: wk(s0, 6) }, { lab: 'BCG entretien : 3 séances', note: '3 semaines de suite', col: 'acc', pts: [s0 + 3, s0 + 6, s0 + 12, s0 + 18, s0 + 24, s0 + 30, s0 + 36].map(x => +x.toFixed(2)) }];
+  const bcg1 = [{ lab: 'BCG induction : 6 séances', note: '1 par semaine', col: 'alt', pts: wk(s0, 6) }, { lab: 'BCG entretien : 3 séances', note: 'à M3, M6 et M12', col: 'alt', pts: [s0 + 3, s0 + 6, s0 + 12].map(x => +x.toFixed(2)) }];
+  const gemdoc = [{ lab: 'Gemcitabine-docétaxel : 6', note: '1 par semaine', col: 'alt', pts: wk(s0, 6) }, { lab: 'Gem-doc entretien', note: '1 par mois pendant 9 mois', col: 'alt', pts: Array.from({ length: 9 }, (_, i) => +(s0 + 2.75 + i).toFixed(2)) }];
+  if (g === 'Faible') out.push({ key: 'main', name: 'Schéma AFU', title: 'Traitement et suivi', rows: [...pre, ...survRows(g)], say: [...sayPre, SAYSURV.Faible] });
+  if (g === 'Intermédiaire') {
+    out.push({ key: 'main', name: 'Schéma AFU : mitomycine C', title: 'Traitement et suivi : mitomycine C', rows: [...pre, { lab: 'Mitomycine C : 8 séances', note: '1 par semaine', col: 'acc', pts: wk(s0, 8) }, ...survRows(g)], say: [...sayPre, '8 instillations de chimiothérapie, une par semaine, pendant 2 mois.', SAYSURV['Intermédiaire']] });
+    out.push({ key: 'alt', name: 'Alternative : BCG 1 an', title: 'Alternative (échec de la chimiothérapie) : BCG pendant 1 an', rows: [...pre, ...bcg1, ...survRows(g)], say: [...sayPre, 'BCG : 6 instillations, une par semaine, puis 3 instillations à 3, 6 et 12 mois (15 au total).', SAYSURV['Intermédiaire']] });
+  }
+  if (g === 'Haut' || g === 'Très haut' || g === 'CIS') {
+    out.push({ key: 'main', name: 'Schéma AFU : BCG 3 ans', title: 'Traitement et suivi : BCG pendant 3 ans', rows: [...pre, ...bcg3, ...survRows(g)], say: [...sayPre, 'BCG : 6 instillations, une par semaine, puis 3 instillations à 3, 6 et 12 mois, puis tous les 6 mois jusqu’à 3 ans (27 au total).', SAYSURV.Haut] });
+    if (g === 'Très haut') out.push({ key: 'cyst', name: 'Alternative : cystectomie d’emblée', title: 'Alternative : cystectomie d’emblée', rows: [...pre, { lab: 'RCP + consultation d’annonce', col: 'ink', pts: [need ? 2 : 1] }, { lab: 'Cystectomie + curage étendu', note: 'protocole RAAC', col: 'alt', pts: [need ? 3 : 2.5] }], say: [...sayPre, 'Discussion en réunion de concertation, puis ablation de la vessie et des ganglions dans les semaines suivantes.'] });
+    if (g === 'CIS') out.push({ key: 'ind2', name: 'Si CIS persistant à 3 mois', title: 'CIS persistant à 3 mois : 2e induction', rows: [base[0], { lab: 'BCG induction 1', col: 'acc', pts: wk(0.75, 6) }, { lab: 'Cystoscopie + biopsies', col: 'eu', pts: [3, 6] }, { lab: 'BCG induction 2', note: 'ou entretien', col: 'alt', pts: wk(3.5, 6) }, { lab: 'Cystectomie si persistance', col: 'ink', pts: [8] }], say: ['Si le CIS persiste à 3 mois : nouvelle série de 6 instillations (ou entretien), puis nouvelles biopsies 3 mois après.', 'S’il persiste encore : ablation de la vessie sans délai.'] });
+    out.push({ key: 'gd', name: 'Si BCG impossible : gem-doc', title: 'Si BCG impossible : gemcitabine-docétaxel', rows: [...pre, ...gemdoc, ...survRows(g)], say: [...sayPre, 'Gemcitabine puis docétaxel dans la vessie : 6 instillations, une par semaine, puis une par mois pendant 9 mois.', SAYSURV.Haut] });
+  }
+  return out;
+}
+
+/* ---------- Dates ---------- */
+const addD = (d0, n) => { const d = new Date(d0 + 'T12:00:00'); d.setDate(d.getDate() + Math.round(n)); return d; };
+const fD = d => d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const M = 30.44;
+function datesRows(g, need, d0, d2) {
+  if (!d0) return [];
+  const r = [], ref = need ? (d2 || null) : d0;
+  if (g !== 'CIS') r.push([g === 'Faible' ? 'IPOP ou irrigation continue' : 'IPOP', fD(addD(d0, 0)), 'dans les 24 h']);
+  if (need) r.push(['Nouvelle résection', fD(addD(d0, 28)), 'entre le ' + fD(addD(d0, 14)) + ' et le ' + fD(addD(d0, 42))]);
+  const start = ref ? addD(ref, 21) : null;
+  const iso = d => d.toISOString().slice(0, 10);
+  if (start) {
+    const s = iso(start), weeks = (n, lab) => { for (let i = 0; i < n; i++) r.push([lab + ' ' + (i + 1), fD(addD(s, 7 * i)), i === 0 ? '2 à 4 semaines après la dernière résection' : '']); };
+    if (g === 'Intermédiaire') weeks(8, 'Mitomycine C');
+    if (['Haut', 'Très haut', 'CIS'].includes(g)) {
+      weeks(6, 'BCG induction');
+      [3, 6, 12, 18, 24, 30, 36].forEach(m => r.push(['BCG entretien M' + m + ' (3 séances)', fD(addD(s, m * M)) + ', puis + 7 et + 14 j', 'après la 1re instillation']));
+    }
+  } else if (need && g !== 'Faible') r.push(['Instillations', '—', 'saisis la date du second look pour les calculer']);
+  const cy = svKey(g) === 'Faible' ? [3, 12, 24, 36, 48, 60] : svKey(g) === 'Intermédiaire' ? [3, 6, 12, 18, 24, 36, 48, 60] : [3, 6, 9, 12, 15, 18, 21, 24, 30, 36, 42, 48, 54, 60];
+  cy.forEach(m => r.push([svKey(g) === 'Faible' ? 'Cystoscopie' : 'Cystoscopie + cytologie', fD(addD(d0, m * M)), 'M' + m]));
+  if (svKey(g) === 'Haut') [12, 24, 36, 48, 60].forEach(m => r.push(['Uroscanner', fD(addD(d0, m * M)), 'M' + m]));
+  return r;
+}
+function datesTab(g, need) {
+  return `<div class="grid2"><label class="f">Date de la RTUV<input type="date" id="dR" value="${DATES.d0 || ''}"></label>${need ? `<label class="f">Date du second look (si faite)<input type="date" id="dS" value="${DATES.d2 || ''}"></label>` : ''}</div><div id="dOut">${datesTable(g, need)}</div>`;
+}
+function datesTable(g, need) {
+  const rows = datesRows(g, need, DATES.d0, DATES.d2);
+  if (!rows.length) return '<p class="foot">Saisis la date de la RTUV pour obtenir le calendrier.</p>';
+  return `<div class="scroll"><table><thead><tr><th>Étape</th><th>Date idéale</th><th>Repère</th></tr></thead><tbody>${rows.map(x => `<tr><td><b>${x[0]}</b></td><td>${x[1]}</td><td class="foot" style="margin:0">${x[2]}</td></tr>`).join('')}</tbody></table></div><p class="foot">Dates indicatives selon le schéma AFU (instillations 2 à 4 semaines après la dernière résection ; entretien BCG compté depuis la 1re instillation ; cystoscopies comptées depuis la RTUV).</p><div class="bar"><button class="btn" id="copyDates">Copier le calendrier</button><span class="toast" id="dToast"></span></div>`;
+}
+
+/* ---------- Fiches ---------- */
+function acBlock(A, d0) {
+  const p = acPlan(A, d0);
+  return `<p class="foot">RTUV = chirurgie à risque hémorragique élevé. J0 = jour de la RTUV.${d0 ? '' : ' Saisis la date de la RTUV pour obtenir les jours exacts.'}</p><div class="scroll"><table class="ac"><thead><tr><th>Traitement</th><th>Arrêt</th><th>Relais</th><th>Reprise</th></tr></thead><tbody>${p.rows.map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table></div>${UL(p.notes)}<p class="foot">🇫🇷 Recommandations GIHP-SFAR 2026 (anticoagulants) ; GIHP et HAS (antiagrégants).</p>`;
+}
+const EX = (name, why) => `<div class="ex"><b>${name}</b>${why ? `<i>${why}</i>` : ''}</div>`;
+function preResult(S) {
+  const C = S.cy || null, D = C ? cyDerive(C) : { infil: !!S.infil, uroInd: true, irm: !!S.infil, fluo: true };
+  const ant = [EX('IPOP : mitomycine C', '40 mg dans 40 mL, dans les 24 h (idéalement 2 h) ; alcalinisation des urines (pH > 6) ; pas si perforation ou hématurie')];
+  if (D.fluo) ant.push(EX('Fluorescence : hexaminolévulinate', C && D.cisSusp ? 'suspicion de CIS' : 'première résection'));
+  if (C && D.enBloc) ant.push(EX('Résection en bloc envisageable', 'première résection, < 3 cm, < 5 lésions'));
+  if (C && D.cisSusp) ant.push(EX('Biopsies des zones suspectes', 'zone plane ou cytologie haut grade sans lésion'));
+  if (C && D.bxPu) ant.push(EX('Biopsies de l’urètre prostatique (homme)', 'tumeur du col ou du trigone, CIS suspecté'));
+  const chips = C ? [{ '1': '1 lésion', '2-4': '2 à 4 lésions', '5+': '≥ 5 lésions' }[C.n], { lt1: '< 1 cm', '1-3': '1 à 3 cm', ge3: '≥ 3 cm' }[C.t], ...C.asp.map(a => ({ ped: 'pédiculé', sess: 'sessile', solid: 'solide', plan: 'zone plane' }[a])), ...C.site.map(a => ({ trig: 'trigone', col: 'col', meat: 'méat', dome: 'dôme', div: 'diverticule', up: 'urètre prostatique', lat: 'parois' }[a])), C.cyto === 'hg' && 'cytologie HG', C.ctx === 'rec' && 'récidive'].filter(Boolean) : [];
+  const acOn = S.acOn && S.A && S.A.mols.length;
+  const t1 = (chips.length ? `<div class="chips">${chips.map(c => `<span class="chip">${c}</span>`).join('')}</div>` : '')
+     + `<div class="dec">`
+     + `<div class="dl">À prévoir pour la RTUV</div><div class="dv">${ant.join('')}</div>`
+     + `<div class="dl">Anticoagulant / antiagrégant</div><div class="dv">${acOn ? '<b>Oui</b><i class="why">voir l’onglet Gestion anticoagulation</i>' : 'Non'}</div>`
+     + `<div class="dl">Documents à préparer avant RTUV</div><div class="dv">${[EX('Ordonnance ECBU', 'avant toute RTUV'), EX('Ordonnance cytologie urinaire', ''), EX('Ordonnance uroscanner', ''), ...(D.irm ? [EX('Ordonnance IRM vésicale multiparamétrique', D.infil ? 'suspicion d’infiltration ; avant la RTUV' : 'tumeur intra-diverticulaire ; avant la RTUV')] : []), EX('Fiche AFU RTUV', ''), EX('Prescription de l’IPOP : mitomycine C', ''), ...(D.fluo ? [EX('Prescription de l’hexaminolévulinate', '')] : [])].join('')}</div></div>`
+     + (D.infil ? UL(['!Aspect évocateur d’une tumeur infiltrante : IRM avant la RTUV, et IPOP à décider en fin d’intervention (pas si résection profonde ou perforation).']) : '')
+     + `<p class="foot">CCAFU 2024-2026.</p>`;
+  const tabs = [['concl', 'Synthèse avant RTUV', t1], ...(acOn ? [['ac', 'Gestion anticoagulation', acBlock(S.A, S.A.d0 || DATES.d0)]] : [])];
+  const text = ['Avant RTUV' + (chips.length ? ' — cystoscopie : ' + chips.join(', ') : ''), 'À prévoir : ' + ant.map(x => x.replace(/<i>.*?<\/i>/g, '').replace(/<[^>]+>/g, '')).join(', ')].join('\n');
+  return { title: 'Avant la RTUV', tabs, text, links: ['ecbu', 'rtuv'] };
+}
+function rcpLevel(S, g, sl) {
+  if (g === 'Très haut' || S.aggr.length || S.pu === 'ducts' || S.pu === 'papT1' || (sl && sl.stade === 'T1')) return ['Présentation indispensable', 'discussion d’une cystectomie'];
+  if (g === 'CIS' || S.pu === 'cis' || S.stade === 'T1') return ['Présentation conseillée', S.stade === 'T1' ? 'pT1' : 'CIS'];
+  return ['Enregistrement du dossier', 'traitement standard'];
+}
+function planTab(ps) {
+  if (!ps.find(p => p.key === pkey)) pkey = ps[0].key;
+  const p = ps.find(x => x.key === pkey);
+  return (ps.length > 1 ? `<div class="schbtns">${ps.map(x => `<button class="btn" data-pk="${x.key}" aria-pressed="${x.key === pkey}">${x.name}</button>`).join('')}</div>` : '') + drawPlan(p);
+}
+function computed(S) {
+  const sl = S.sl, cisIso = S.stade === 'CIS';
+  let afu = afuRisk(S); const eau = eauRisk(S);
+  const adj = [];
+  if (sl && sl.stade === 'T1' && sl.grade === 'HG' && afu !== 'Très haut') { afu = 'Très haut'; adj.push('pT1 haut grade persistant au second look : traité comme très haut risque (à valider en RCP).'); }
+  if (sl && afu === 'Très haut' && ['T0', 'Ta'].includes(sl.stade) && sl.muscle && S.stade === 'T1' && !VHF(S)) { afu = 'Haut'; adj.push('Second look < pT1 avec musculeuse : redevient haut risque (AFU).'); }
+  const g = cisIso ? 'CIS' : afu, ge = cisIso ? 'CIS' : eau;
+  const rr = sl ? reResection(Object.assign({}, S, sl, { stade: sl.stade === 'T0' ? 'Ta' : sl.stade, grade: sl.grade || 'LG' })).filter(x => x[0] === 'yes' && !/second look/.test(x[1])) : reResection(S);
+  const need = !sl && rr.some(x => x[0] === 'yes'), again = sl && rr.length > 0, mid = !sl && !need && rr.some(x => x[0] === 'mid');
+  const rcp = rcpLevel(S, g, sl);
+  const lab = { Ta: 'pTa', T1: 'pT1', CIS: 'CIS isolé' }[S.stade], gl = { LG: 'bas grade', HG: 'haut grade', PUN: 'TPUFPM' }[S.grade];
+  const slTxt = sl ? (sl.stade === 'T0' ? 'pas de résidu' : ({ Ta: 'pTa', T1: 'pT1', CIS: 'CIS' }[sl.stade] || sl.stade) + (sl.grade ? ' ' + { LG: 'BG', HG: 'HG', PUN: 'TPUFPM' }[sl.grade] : '')) : '';
+  const chips = [lab, !cisIso && gl, !cisIso && S.cis && 'CIS associé', !cisIso && (S.multi ? 'multiple' : 'unique'), !cisIso && (S.big ? '≥ 3 cm' : '< 3 cm'), !cisIso && !S.muscle && 'sans musculeuse', !cisIso && S.complete !== 'oui' && 'résection ' + (S.complete === 'non' ? 'incomplète' : 'douteuse'), S.recid === 'prim' ? 'primaire' : 'récidive', S.age70 && '> 70 ans', S.lvi && 'emboles', ...S.aggr.map(a => AGGR[a]), S.diverg && 'différenciation divergente', S.pu === 'cis' && 'CIS urètre prostatique', S.pu === 'ducts' && 'CIS canaux prostatiques', S.pu === 'papT1' && 'pT1 urètre prostatique', sl && 'second look : ' + slTxt].filter(Boolean);
+  const reTxt = sl ? (again ? '<b>Oui, encore</b><i class="why">' + rr.map(x => x[1]).join(' ') + '</i>' : '<b>Faite</b><i class="why">' + slTxt + '</i>') : need ? '<b>Oui, entre 2 et 6 semaines</b><i class="why">' + rr.filter(x => x[0] === 'yes').map(x => x[1]).join(' ') + '</i>' : mid ? '<b>À discuter</b><i class="why">pTa haut grade</i>' : '<b>Non</b>';
+  const t1 = `<div class="chips">${chips.map(c => `<span class="chip">${c}</span>`).join('')}</div><div class="dec">`
+    + `<div class="dl">Risque</div><div class="dv"><b class="big">${g === 'CIS' ? 'CIS isolé (haut risque)' : afu}</b></div>`
+    + `<div class="dl">Nouvelle résection</div><div class="dv">${reTxt}</div>`
+    + `<div class="dl">1re intention</div><div class="dv">${TR.fr[g][0]}</div>`
+    + `<div class="dl">2e intention</div><div class="dv">${TR.fr[g][1]}</div>`
+    + `<div class="dl">Surveillance</div><div class="dv">${lines(SVL[svKey(g)])}</div>`
+    + `<div class="dl">RCP</div><div class="dv"><b>${rcp[0]}</b><i class="why">${rcp[1]}</i></div></div>`
+    + (adj.length ? UL(adj.map(x => '!' + x)) : '') + `<p class="foot">Propositions de l’AFU 2024-2026.</p>`;
+  const why = [];
+  if (S.pu === 'cis') why.push('CIS de la muqueuse urétrale prostatique : BCG possible ; une RTU de prostate peut améliorer le contact (🇪🇺).');
+  if (S.pu === 'ducts') why.push('!CIS des canaux prostatiques : pronostic plus défavorable, cystoprostatectomie à discuter en RCP.');
+  if (S.pu === 'papT1') why.push('!pT1 haut grade de l’urètre prostatique : très haut risque (AFU).');
+  if (S.aggr.length) why.push('!Sous-type agressif (' + S.aggr.map(a => AGGR[a]).join(', ') + ') : très haut risque, cystectomie à discuter en RCP.');
+  if (S.diverg) why.push('Différenciation épidermoïde ou glandulaire partielle : ne change pas le groupe de risque ; à signaler en RCP si étendue.');
+  const t3 = (afu !== eau && !cisIso ? `<div class="dec"><div class="dl">Groupe de risque</div><div class="dv"><span class="fl">🇫🇷</span>${afu}<br><span class="fl">🇪🇺</span>${eau}<i class="why">L’EAU compte l’âge > 70 ans, le nombre et la taille.</i></div></div>` : '')
+    + SEC('Traitement', FR(TR.fr[g][0] + '. ' + TR.fr[g][1] + '.') + EU(TR.eu[ge]))
+    + SEC('Instillation postopératoire précoce', FR('Systématique après RTUV complète de toute TVNIM, dans les 24 h (idéalement 2 h) ; l’irrigation continue 24 h est une alternative. Pas d’IPOP si perforation ou hématurie nécessitant un lavage.') + EU('Réservée au faible risque et aux petites récidives pTa bas grade tardives.'))
+    + SEC('Nouvelle résection', AG('mêmes indications (pT1, résection incomplète, absence de musculeuse sauf pTa bas grade et CIS primaire), entre 2 et 6 semaines.') + (S.sex === 'h' && (S.stade === 'T1' || S.cis) && S.pu === 'none' ? EU('Biopsier l’urètre prostatique (T1, CIS, tumeur du col) lors de la nouvelle résection si ce n’a pas été fait.') : ''))
+    + SEC('Surveillance', FR(joinLow(SVL[svKey(g)]) + '.') + EU(SVEU[svKey(ge)]))
+    + (why.length ? SEC('Points particuliers', UL(why)) : '');
+  const gradeRec = cisIso ? null : { PUN: ['25-50 %', '< 5 %'], LG: ['50-70 %', '5-10 %'], HG: ['70 %', '25-50 %'] }[S.grade];
+  const caveat = S.recid !== 'prim' || cisIso || VHF(S) || S.pu !== 'none';
+  const t4 = `<table><thead><tr><th>Groupe EAU</th><th class="num">Progression 1 an</th><th class="num">5 ans</th><th class="num">10 ans</th></tr></thead><tbody>${Object.entries(PROG).map(([k, v]) => `<tr class="${k === eau ? 'me' : ''}"><td>${k}</td>${v.map(x => `<td class="num">${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    + UL(['Progression vers une tumeur infiltrante sans BCG (EAU, OMS 2004/2016). Le BCG la réduit dans les groupes haut et très haut.', ...(afu === 'Très haut' ? ['🇫🇷 Très haut risque (AFU) : progression d’environ 20 % à 1 an et 40 % à 5 ans.'] : []), ...(gradeRec ? [`Selon le grade : récidive ${gradeRec[0]}, progression ${gradeRec[1]}.`] : []), ...(cisIso ? ['CIS non traité : environ 54 % progressent vers une tumeur infiltrante (EAU).'] : []), 'Toutes TVNIM : récidive 60 à 70 % la première année, progression 10 à 20 % (AFU).', ...(caveat ? ['!Ces chiffres excluent les récidives, le CIS primaire, les sous-types, les emboles et l’atteinte de l’urètre prostatique : le risque réel peut être plus élevé.'] : [])]);
+  CTX_DATES = { g, need: need || again };
+  const tabs = [['concl', 'Conclusion', t1], ...(S.A && S.A.mols && S.A.mols.length ? [['ac', 'Gestion anticoagulation', acBlock(S.A, DATES.d0 || S.A.d0)]] : []), ['schema', 'Schéma patient', planTab(plans(g, need || again))], ['dates', 'Dates', datesTab(g, need || again)], ['options', 'Options AFU / EAU', t3], ['prono', 'Pronostic et chiffres', t4]];
+  const next = [];
+  if (need || again || mid) next.push(['Saisir le résultat du second look', 'ana2']);
+  if (['Haut', 'Très haut', 'CIS', 'Intermédiaire'].includes(g)) next.push(['Consultation avant une instillation de BCG', 'b0']);
+  next.push(['Suivi : récidive ou anomalie', 's1']);
+  const links = [(need || again) ? 'rtuv' : null, ['Haut', 'Très haut', 'CIS'].includes(g) ? 'bcg' : null, 'cysto'].filter(Boolean);
+  const text = ['TVNIM : ' + chips.join(', '), 'Risque (AFU) : ' + afu, 'Nouvelle résection : ' + reTxt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), '1re intention : ' + TR.fr[g][0], '2e intention : ' + TR.fr[g][1], 'Surveillance : ' + joinLow(SVL[svKey(g)]), 'RCP : ' + rcp[0]].join('\n');
+  return { title: g === 'CIS' ? 'CIS isolé' : 'TVNIM à risque ' + afu.toLowerCase(), urgent: afu === 'Très haut', tabs, next, links, text };
+}
+
+/* ---------- Échec du BCG (AFU + tes notes) ---------- */
+function bcgAnalysis(B) {
+  const ind = +B.ind, cis = B.rst === 'CIS' || B.rst === 'papCIS', hg = B.rgr === 'HG';
+  const cycles = 1 + (B.after === 'ind2' || B.after === 'm1' || B.after === 'm1low' ? 1 : 0) + (B.after === 'mlong' ? 2 : 0);
+  const optimal = ind >= 5 && (B.after === 'ind2' || B.after === 'm1' || B.after === 'mlong' || (B.after === 'none' && B.delay === 'm3'));
+  const indOk = ind >= 5;
+  const recLab = { Ta: 'pTa', T1: 'pT1', CIS: 'CIS isolé', papCIS: 'papillaire + CIS', T2: 'pT2+' }[B.rst] + (B.rst !== 'CIS' && B.rst !== 'papCIS' ? ' ' + (hg ? 'haut grade' : 'bas grade') : '');
+  let status, cls, first, alt, rcp, plan, urgent = false;
+  const cystAlt = ['Nouvelle induction de BCG (résultats oncologiques inférieurs, à expliquer)', 'Gemcitabine-docétaxel intravésicale', 'Pembrolizumab 200 mg IV toutes les 3 semaines pendant 24 mois', 'Essai thérapeutique, à proposer systématiquement', 'Thermochimiothérapie'];
+  if (!hg && !cis) { status = 'Pas un échec du BCG'; cls = 'Récidive de bas grade'; first = 'RTUV, puis poursuite ou nouveau schéma de BCG'; alt = ['Chimiothérapie endovésicale'];  rcp = ['Enregistrement du dossier', '']; plan = 'bcgCont'; }
+  else if (B.delay === 'gt12') { status = 'Récidive tardive'; cls = 'Haut grade après plus de 12 mois : traitée comme une TVNIM haut risque incidente'; first = B.rsl === 'ok' ? 'Nouveau schéma de BCG (second look sans tumeur ou bas grade)' : 'Second look, puis BCG si pas de tumeur ou bas grade'; alt = ['Cystectomie dès la première récidive de haut grade']; rcp = ['Présentation conseillée', 'récidive haut grade']; plan = 'bcgNew'; }
+  else if (B.rst === 'T1' && B.delay === 'm3' && indOk) { status = 'Non-répondeur'; cls = 'pT1 haut grade à 3 mois après l’induction'; first = 'Cystectomie totale + curage étendu dans les 3 mois'; alt = ['Traitement conservateur non recommandé ; si cystectomie impossible : ' + cystAlt.slice(1, 4).join(', ').toLowerCase()]; rcp = ['Présentation indispensable', 'cystectomie']; plan = 'cyst'; urgent = true; }
+  else if (cis && B.delay === 'm3' && B.after === 'none' && indOk) { status = 'Pas encore un échec'; cls = 'CIS persistant à 3 mois après une seule induction'; first = '2e induction (6 instillations) ou poursuite de l’entretien (3), puis biopsies à 3 mois sous fluorescence'; alt = ['Rechercher une lésion de l’urètre ou du haut appareil']; rcp = ['Présentation conseillée', 'CIS persistant']; plan = 'ind2'; }
+  else if (B.rst === 'Ta' && B.after === 'none' && indOk) { status = 'Pas encore un échec'; cls = 'pTa haut grade après l’induction seule'; first = 'Poursuite ou nouveau schéma de BCG'; alt = ['Chimiothérapie endovésicale']; rcp = ['Présentation conseillée', 'récidive haut grade']; plan = 'bcgCont'; }
+  else if (!optimal) { status = 'BCG non optimal'; cls = 'Critères de non-réponse non remplis (induction < 5/6 ou 1er entretien < 2/3)'; first = 'Compléter ou reprendre un schéma de BCG si toléré'; alt = ['Cystectomie si haut risque persistant', 'Gemcitabine-docétaxel si BCG impossible']; rcp = ['Présentation conseillée', 'BCG non optimal']; plan = 'bcgNew'; }
+  else if ((!cis && (B.delay === 'm3' || B.delay === 'le6')) || (cis && B.delay !== 'gt12')) { status = 'Non-répondeur'; cls = cis ? 'CIS persistant ou récidivant dans les 12 mois malgré un BCG optimal' : 'Récidive papillaire haut grade dans les 6 mois malgré un BCG optimal'; first = 'Cystectomie totale + curage étendu' + (cis ? ' sans délai (3 mois)' : ''); alt = cystAlt; rcp = ['Présentation indispensable', 'cystectomie']; plan = 'cyst'; urgent = true; }
+  else { status = 'Zone grise'; cls = 'Récidive papillaire haut grade entre 6 et 12 mois après un BCG optimal (non détaillée par l’AFU)'; first = 'Discussion en RCP : nouveau schéma de BCG ou cystectomie'; alt = ['Cystectomie', 'Gemcitabine-docétaxel']; rcp = ['Présentation indispensable', 'situation non standard']; plan = 'bcgNew'; }
+  return { ind, cycles, optimal, recLab, status, cls, first, alt, rcp, plan, urgent };
+}
+function bcgPlans(a) {
+  const P = [];
+  const surv = [{ lab: 'Cystoscopie + cytologie', col: 'eu', pts: [3, 6, 9, 12, 15, 18, 21, 24, 30, 36, 42, 48, 54, 60] }];
+  if (a.plan === 'cyst') P.push({ key: 'main', name: 'Cystectomie', title: 'Cystectomie dans les 3 mois', rows: [{ lab: 'RCP', col: 'ink', pts: [0.25] }, { lab: 'Consultation d’annonce', note: 'RAAC, kiné, nutrition', col: 'ink', pts: [0.5] }, { lab: 'Cystectomie + curage étendu', col: 'acc', pts: [2.5] }], say: ['Discussion en réunion de concertation, consultation d’annonce et préparation (RAAC).', 'Ablation de la vessie et des ganglions dans les 3 mois.'] });
+  if (a.plan === 'ind2') P.push({ key: 'main', name: '2e induction', title: '2e induction puis biopsies', rows: [{ lab: 'BCG 2e induction : 6 séances', note: '1 par semaine', col: 'acc', pts: wk(0.25, 6) }, { lab: 'Cystoscopie + biopsies', note: 'sous fluorescence', col: 'eu', pts: [3] }, { lab: 'Cystectomie si persistance', col: 'ink', pts: [5] }], say: ['6 nouvelles instillations de BCG, une par semaine.', 'Cystoscopie avec biopsies 3 mois plus tard.', 'Si le CIS persiste : ablation de la vessie sans délai.'] });
+  if (a.plan === 'bcgCont' || a.plan === 'bcgNew') P.push({ key: 'main', name: 'Nouveau schéma BCG', title: 'Nouveau schéma de BCG', rows: [{ lab: 'RTUV de la récidive', col: 'ink', pts: [0] }, { lab: 'BCG induction : 6 séances', note: '1 par semaine', col: 'acc', pts: wk(0.75, 6) }, { lab: 'BCG entretien : 3 séances', note: '3 semaines de suite', col: 'acc', pts: [3.75, 6.75, 12.75, 18.75, 24.75, 30.75, 36.75] }, ...surv], say: ['Résection de la récidive.', 'Nouvelle série de BCG : 6 instillations puis entretien.', 'Cystoscopie et analyse d’urine tous les 3 mois.'] });
+  if (a.plan === 'cyst' || a.plan === 'bcgNew') P.push({ key: 'gd', name: 'Si cystectomie ou BCG impossible : gem-doc', title: 'Gemcitabine-docétaxel', rows: [{ lab: 'Gemcitabine-docétaxel : 6', note: '1 par semaine', col: 'alt', pts: wk(0.75, 6) }, { lab: 'Gem-doc entretien', note: '1 par mois pendant 9 mois', col: 'alt', pts: Array.from({ length: 9 }, (_, i) => +(3.5 + i).toFixed(2)) }, ...surv], say: ['Gemcitabine (1000 mg) puis docétaxel (37,5 mg) dans la vessie, chacun 1 heure.', '6 instillations, une par semaine, puis une par mois pendant 9 mois, à partir de 6 semaines après la dernière.'] });
+  return P;
+}
+function bcgResult(B) {
+  const a = bcgAnalysis(B);
+  const t1 = `<div class="chips"><span class="chip">Induction ${B.ind === '4' ? '≤ 4' : B.ind}/6</span><span class="chip">${{ none: 'pas d’entretien', ind2: '2e induction', m1: '1er entretien ≥ 2/3', m1low: '1er entretien < 2/3', mlong: 'entretien > 1 an' }[B.after]}</span><span class="chip">${{ m3: 'contrôle à 3 mois', le6: '≤ 6 mois', m6to12: '6 à 12 mois', gt12: '> 12 mois' }[B.delay]}</span><span class="chip">${a.recLab}</span></div><div class="dec">`
+    + `<div class="dl">BCG reçu</div><div class="dv"><b>${a.optimal ? (B.after === 'none' ? 'Induction complète' : 'Optimal') : 'Non optimal'}</b><i class="why">${a.cycles} schéma${a.cycles > 1 ? 's' : ''} ; optimal = induction ≥ 5/6 + 1er entretien ≥ 2/3 (ou 2e induction)</i></div>`
+    + `<div class="dl">Récidive</div><div class="dv"><b>${a.recLab}</b></div>`
+    + `<div class="dl">Statut</div><div class="dv"><b class="big">${a.status}</b><i class="why">${a.cls}</i></div>`
+    + `<div class="dl">1re intention</div><div class="dv">${a.first}</div>`
+    + `<div class="dl">Alternatives</div><div class="dv">${lines(a.alt)}</div>`
+    + `<div class="dl">RCP</div><div class="dv"><b>${a.rcp[0]}</b>${a.rcp[1] ? `<i class="why">${a.rcp[1]}</i>` : ''}</div></div>`
+    + `<p class="foot">Définitions et conduites de l’AFU 2024-2026 ; tes cours : « échec du BCG → cystectomie ».</p>`;
+  const t3 = SEC('Définitions', FR('<b>BCG optimal</b> : induction ≥ 5/6 + 1er entretien ≥ 2/3 (ou 2e induction). <b>Non-répondeur</b> : BCG optimal + récidive haut grade dans les 6 mois (papillaire) ou 12 mois (CIS) ; ou T1 haut grade persistant après l’induction. <b>Récidive tardive</b> (> 12 mois) : traitée comme une TVNIM haut risque incidente.') + EU('<b>Réfractaire</b> : T1 HG à 3 mois ; Ta HG à 3 et/ou 6 mois ; CIS à 3 mois persistant à 6 mois ; haut grade pendant l’entretien. <b>Récidivant</b> : haut grade après la fin de l’entretien malgré une réponse initiale. <b>Non-répondeur</b> : réfractaire, ou récidive HG dans les 6 mois (Ta/T1) ou 12 mois (CIS) après un BCG adéquat.'))
+    + SEC('Conduite', FR('Non-répondeur : cystectomie totale + curage étendu (dans les 3 mois). Si refus ou contre-indication : nouvelle induction de BCG, gemcitabine-docétaxel, pembrolizumab, essai thérapeutique, thermochimiothérapie.') + EU('Cystectomie standard ; si impossible : options de préservation idéalement en essai (gemcitabine-docétaxel séquentiels, TAR-200, nadofaragène, pembrolizumab…), erdafitinib si altération FGFR. Récidive tardive : BCG ou cystectomie.'))
+    + SEC('Récidive bas grade sous BCG', AG('ce n’est pas un échec du BCG ; poursuite du BCG ou chimiothérapie.'));
+  const ps = bcgPlans(a);
+  const tabs = [['concl', 'Conclusion', t1], ['schema', 'Schéma patient', ps.length ? planTab(ps) : '<p class="foot">Pas de schéma pour cette situation.</p>'], ['options', 'Différences AFU / EAU', t3]];
+  const text = ['Récidive sous / après BCG : ' + a.recLab, 'BCG : ' + (a.optimal ? 'optimal' : 'non optimal') + ' (' + a.cycles + ' schéma(s))', 'Statut : ' + a.status + ' — ' + a.cls, '1re intention : ' + a.first, 'Alternatives : ' + a.alt.join(' ; '), 'RCP : ' + a.rcp[0]].join('\n');
+  return { title: 'Récidive après BCG : ' + a.status.toLowerCase(), urgent: a.urgent, tabs, text, links: ['bcg', 'cysto'], next: [['Suivi : autre situation', 's1']] };
+}
+
+const BRANDS = [['mitomycine C', 'Amétycine®'], ['épirubicine', 'Farmorubicine®'], ['gemcitabine', 'Gemzar®'], ['docétaxel', 'Taxotère®'], ['pembrolizumab', 'Keytruda®'], ['durvalumab', 'Imfinzi®'], ['nadofaragène', 'Adstiladrin®'], ['erdafitinib', 'Balversa®'], ['hexaminolévulinate', 'Hexvix®'], ['nivolumab', 'Opdivo®']];
+function brand(h) {
+  return h.split(/(<svg[\s\S]*?<\/svg>)/).map(part => part.startsWith('<svg') ? part : BRANDS.reduce((acc, [m, b]) => acc.replace(new RegExp('(^|[^\\p{L}>-])(' + m + ')(?![\\p{L}-]| <i>)', 'giu'), (x, p, w) => p + w + ' <i>(' + b + ')</i>'), part)).join('');
+}
+/* ---------- Moteur ---------- */
+let path = [], S = {}, lastText = '', lastAna = null, lastBcg = null, lastAc = null, lastCy = null, rtab = 'concl', pkey = 'main', CTX_DATES = null;
+const DATES = { d0: '', d2: '' };
+const $ = id => document.getElementById(id);
+const cur = () => path.length ? path[path.length - 1].to : 'e0';
+function rebuildState() { S = { aggr: [] }; path.forEach(p => Object.assign(S, p.set || {})); }
+function push(q, a, to, set) { path.push({ q, a, to, set: set || {} }); rtab = 'concl'; pkey = 'main'; rebuildState(); render(); }
+function go(i) { const n = N[cur()], o = n.opts[i], set = {}; if (n.f) set[n.f] = o[3]; push(n.q, o[0], o[2], set); }
+function linksHTML(ls) { return (ls || []).map(k => k === 'ecbu' ? `<button class="btn" type="button" data-ord="1">Imprimer ordonnance ECBU</button>` : `<a class="btn" target="_blank" rel="noopener" href="${LINK[k][1]}">${LINK[k][0]}</a>`).join(''); }
+function render() {
+  const st = $('stage'), id = cur(), n = N[id];
+  if (n.form === 'ana') st.innerHTML = `<div class="card">${anaForm(n.second ? {} : (lastAna || {}), !!n.second)}</div>`;
+  else if (n.form === 'cy') st.innerHTML = `<div class="card">${cyForm(lastCy || {})}</div>`;
+  else if (n.form === 'ac') st.innerHTML = `<div class="card">${acForm(lastAc || {})}</div>`;
+  else if (n.form === 'bcg') st.innerHTML = `<div class="card">${bcgForm(lastBcg || {})}</div>`;
+  else if (n.compute || n.pre || n.r || n.bcg) {
+    const c = n.compute ? computed(S) : n.bcg ? bcgResult(S.B) : n.pre ? preResult(S) : { title: n.r, urgent: n.urgent, html: n.html(), links: n.links, next: n.next };
+    let body;
+    if (c.tabs) {
+      if (!c.tabs.some(t => t[0] === rtab)) rtab = c.tabs[0][0];
+      body = `<div class="rtabs" role="tablist">${c.tabs.map(t => `<button role="tab" data-rt="${t[0]}" aria-selected="${t[0] === rtab}">${t[1]}</button>`).join('')}</div><div class="rpanel">${brand(c.tabs.find(t => t[0] === rtab)[2])}</div>`;
+    } else body = brand(c.html);
+    lastText = c.text || [...path.map((p, i) => `${i + 1}. ${p.q} → ${p.a}`), '', c.title, (c.html || '').replace(/<\/(div|li|p|h3|b|i)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').replace(/\n\s*/g, '\n').trim()].join('\n');
+    const next = c.next || n.next || [];
+    st.innerHTML = `<div class="card res${c.urgent ? ' urgent' : ''}"><span class="tag">${c.urgent ? 'Attention' : 'Conduite à tenir'}</span><h2>${c.title}</h2>${body}`
+      + (next.length ? `<div class="bar"><span class="foot" style="margin:0">Suite du parcours :</span>${next.map(x => `<button class="btn pri" data-jump="${x[1]}" data-l="${x[0]}">${x[0]}</button>`).join('')}</div>` : '')
+      + `<div class="bar">${linksHTML(c.links)}<button class="btn" id="copy">Copier le compte rendu</button><button class="btn" id="back">Retour</button><button class="btn" id="reset">Nouveau patient</button><span class="toast" id="toast"></span></div></div>`;
+  } else {
+    st.innerHTML = `<div class="card"><p class="step">Étape ${path.length + 1}</p><h2>${n.q}</h2>`
+      + (n.hint ? `<div class="hint"><b>À rechercher</b><ul>${n.hint.map(x => `<li>${x}</li>`).join('')}</ul></div>` : '')
+      + `<div class="opts">${n.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="k">${i + 1}</span><span><b>${o[0]}</b>${o[1] ? `<span class="d">${o[1]}</span>` : ''}</span></button>`).join('')}</div>`
+      + `<div class="bar">${path.length ? '<button class="btn" id="back">Retour</button><button class="btn" id="reset">Nouveau patient</button>' : ''}</div></div>`;
+  }
+  $('trail').innerHTML = path.length ? path.map((p, i) => `<li><div class="q">${p.q}</div><button data-t="${i}">${p.a}</button></li>`).join('') : '<li class="empty" style="border:0;padding:0">Aucune réponse pour l’instant.</li>';
+  if (path.length && !n.form) { const f = st.querySelector('.opt'); if (f) f.focus({ preventScroll: true }); }
+}
+document.addEventListener('submit', e => {
+  if (e.target.id === 'fAna') {
+    e.preventDefault();
+    const { S: a, miss, second } = readAna(e.target);
+    if (miss.length) { $('miss').textContent = 'À compléter : ' + miss.join(', '); return; }
+    if (second && S.stade) {
+      push('Second look', a.stade === 'T0' ? 'Pas de tumeur résiduelle' : ({ Ta: 'pTa', T1: 'pT1', CIS: 'CIS' }[a.stade] || 'pT2+') + (a.grade && a.stade !== 'T0' ? ' ' + { LG: 'BG', HG: 'HG', PUN: 'TPUFPM' }[a.grade] : ''), a.stade === 'T2' ? 'rTVIM' : 'rAna', { sl: a });
+      return;
+    }
+    const to = a.stade === 'T2' ? 'rTVIM' : a.squam ? 'rSquam' : a.pu === 'stroma' ? 'rStroma' : 'rAna';
+    const sum = a.stade === 'CIS' ? 'CIS isolé' : ({ Ta: 'pTa', T1: 'pT1', T2: 'pT2+' }[a.stade] + (a.grade ? ' ' + { LG: 'BG', HG: 'HG', PUN: 'TPUFPM' }[a.grade] : ''));
+    lastAna = a; push('Compte rendu anapath', sum, to, Object.assign({}, a, { sl: null }));
+  }
+  if (e.target.id === 'fCy') {
+    e.preventDefault();
+    const { C, miss } = readCy(e.target);
+    if (miss.length) { $('miss').textContent = 'À compléter : ' + miss.join(', '); return; }
+    lastCy = C; const D = cyDerive(C);
+    push('Cystoscopie diagnostique', ({ '1': '1 lésion', '2-4': '2 à 4 lésions', '5+': '≥ 5 lésions' }[C.n]) + ', ' + ({ lt1: '< 1 cm', '1-3': '1 à 3 cm', ge3: '≥ 3 cm' }[C.t]) + (D.infil ? ', aspect infiltrant' : ''), 'p2', { cy: C, infil: D.infil });
+    return;
+  }
+  if (e.target.id === 'fAc') {
+    e.preventDefault();
+    const A = readAc(e.target);
+    if (!A.mols.length) { $('miss').textContent = 'Coche au moins une molécule.'; return; }
+    lastAc = A; if (A.d0) DATES.d0 = A.d0;
+    push('Traitement antithrombotique', A.mols.map(m => MN(m).replace(/ <i>.*$/, '')).join(', '), 'rPre', { A });
+    return;
+  }
+  if (e.target.id === 'fBcg') {
+    e.preventDefault();
+    const { B, miss } = readBcg(e.target);
+    if (miss.length) { $('miss').textContent = 'À compléter : ' + miss.join(', '); return; }
+    lastBcg = B;
+    push('Récidive sous / après BCG', { Ta: 'pTa', T1: 'pT1', CIS: 'CIS', papCIS: 'papillaire + CIS', T2: 'pT2+' }[B.rst] + ' ' + (B.rgr === 'HG' ? 'HG' : 'BG'), B.rst === 'T2' ? 'rTVIM' : 'rBcgRes', { B });
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'dR' || e.target.id === 'dS') { DATES[e.target.id === 'dR' ? 'd0' : 'd2'] = e.target.value; if (CTX_DATES) $('dOut').innerHTML = datesTable(CTX_DATES.g, CTX_DATES.need); }
+});
+document.addEventListener('click', e => {
+  const r = e.target.closest('[data-rt]'); if (r) { rtab = r.dataset.rt; render(); return; }
+  const pk = e.target.closest('[data-pk]'); if (pk) { pkey = pk.dataset.pk; render(); return; }
+  const o = e.target.closest('.opt'); if (o) { go(+o.dataset.i); return; }
+  const j = e.target.closest('[data-jump]'); if (j) { const nn = N[cur()]; push(nn.r || (nn.pre ? 'Bilan avant RTUV' : 'Fiche'), j.dataset.l, j.dataset.jump); return; }
+  const tr = e.target.closest('[data-t]'); if (tr) { path = path.slice(0, +tr.dataset.t); rebuildState(); render(); return; }
+  if (e.target.closest('[data-ord]') || e.target.closest('#openOrd')) { openOrd(); return; }
+  if (e.target.id === 'back') { path.pop(); rebuildState(); render(); }
+  if (e.target.id === 'reset') { path = []; lastAna = null; lastBcg = null; lastAc = null; lastCy = null; DATES.d0 = ''; DATES.d2 = ''; rebuildState(); render(); }
+  if (e.target.id === 'copy') copyTo(lastText, 'toast');
+  if (e.target.id === 'copyDates') copyTo([...document.querySelectorAll('#dOut tbody tr')].map(tr => [...tr.cells].map(c => c.textContent).join(' — ')).join('\n'), 'dToast');
+});
+function copyTo(txt, toastId) { navigator.clipboard.writeText(txt).then(() => $(toastId).textContent = 'Copié', () => $(toastId).textContent = 'Copie impossible ici'); }
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || $('ord').open) return;
+  if (/^[1-9]$/.test(e.key)) { const b = document.querySelectorAll('.opt')[+e.key - 1]; if (b) b.click(); }
+  if (e.key === 'Backspace' && path.length) { e.preventDefault(); path.pop(); rebuildState(); render(); }
+});
+
+/* ---------- Ordonnance ECBU ---------- */
+const CTX = { rtuv: 'Bilan préopératoire avant résection endoscopique de vessie.', cysto: 'Avant cystoscopie (signes urinaires ou terrain à risque).', bcg: 'Signes urinaires sous instillations endovésicales de BCG.', ctrl: 'Contrôle.' };
+const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+function ordLines() {
+  const today = new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return { doc: $('oDoc').value.trim(), date: today, pat: $('oPat').value.trim(), ddn: $('oDdn').value.trim(),
+    body: ['Faire pratiquer :', '', 'Examen cytobactériologique des urines (ECBU)', 'avec antibiogramme en cas de culture positive.', '', 'Prélèvement du milieu de jet après toilette locale,', 'sur les premières urines du matin si possible.', '', 'Contexte : ' + CTX[$('oCtx').value], 'Résultats à adresser au prescripteur.'] };
+}
+function ordText() { const o = ordLines(); return [o.doc, '', 'Le ' + o.date, '', 'Patient : ' + (o.pat || '……………………') + (o.ddn ? ' (né(e) le ' + o.ddn + ')' : ''), '', ...o.body].join('\n'); }
+function ordPreview() { $('oPrev').textContent = ordText(); }
+function openOrd() { $('oDoc').value = store.get('tvnim-doc'); ordPreview(); $('ord').showModal(); $('oPat').focus(); }
+$('ordForm').addEventListener('input', () => { store.set('tvnim-doc', $('oDoc').value); ordPreview(); });
+$('oCopy').addEventListener('click', () => copyTo(ordText(), 'oToast'));
+let downloads = null;
+if (window.claude && claude.use) claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
+$('oPdf').addEventListener('click', async () => {
+  const toast = $('oToast');
+  if (!window.jspdf || !downloads) { toast.textContent = 'PDF indisponible ici : utilise « Copier le texte ».'; return; }
+  const o = ordLines(), pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13); pdf.text(o.doc || 'Prescripteur', 20, 25);
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(11); pdf.text('Le ' + o.date, 190, 25, { align: 'right' });
+  pdf.line(20, 32, 190, 32);
+  pdf.setFontSize(12); pdf.text('Patient : ' + (o.pat || '................................................') + (o.ddn ? '   né(e) le ' + o.ddn : ''), 20, 45);
+  pdf.setFontSize(16); pdf.setFont('helvetica', 'bold'); pdf.text('ORDONNANCE', 105, 62, { align: 'center' });
+  pdf.setFontSize(12); let y = 80;
+  o.body.forEach((l, i) => { pdf.setFont('helvetica', i === 2 ? 'bold' : 'normal'); pdf.text(l, 25, y); y += 7; });
+  pdf.setFont('helvetica', 'normal'); pdf.text('Signature', 150, 250);
+  try { await downloads.save({ filename: 'Ordonnance-ECBU' + (o.pat ? '-' + o.pat.replace(/[^\p{L}\p{N}]+/gu, '-') : '') + '.pdf', data: pdf.output('arraybuffer') }); toast.textContent = 'PDF prêt : ouvre-le puis ⌘P.'; }
+  catch (err) { toast.textContent = err && err.code === 'declined' ? 'Téléchargement annulé.' : 'PDF indisponible ici : utilise « Copier le texte ».'; }
+});
+
+render();
+}
+</script>
+</body>
+</html>
